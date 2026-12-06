@@ -11,7 +11,7 @@ The effects run inside PPSSPP's presentation path, on the game image before the 
 - **FSR-RCAS**: output-resolution sharpening. It can be chained after a spatial upscaler.
 - **Temporal AA (screen-space)**: a history resolve with 3x3 neighborhood clipping and luminance-based rejection. It is deliberately separate from motion blur.
 - **Motion Blur (screen directional)**: symmetric taps along a user-selected screen direction. Radius is measured in destination pixels, so the effect scale does not change when internal resolution changes. It does not need game depth or per-pixel velocity, so it blurs the whole game image and is not true object-velocity motion blur.
-- **Ambient Occlusion (image approximation)**: dark-crease enhancement estimated from local color/luminance contrast. It is not SSAO/GTAO and cannot infer real scene contact from color alone.
+- **Ambient Occlusion (depth-assisted)**: samples the displayed PSP framebuffer depth attachment when the active backend can expose it as a texture, estimates local occlusion from neighboring depth values, and adds a smaller color-crease term. It falls back to color-only cavity shading for RAM-displayed frames or backends without sampleable depth. It is screen-space depth AO, not full GTAO/HBAO, because normals and world-space reconstruction are not supplied.
 
 ## Temporal limitations
 
