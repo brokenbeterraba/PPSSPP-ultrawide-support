@@ -383,23 +383,18 @@ const std::vector<TextureShaderInfo> &GetAllTextureShaderInfo() {
 }
 
 void FixPostShaderOrder(std::vector<std::string> *names) {
-	// There's one rule only that we enforce - only one shader can use UsePreviousFrame,
-	// and it has to be the last one. So we simply remove any we find from the list,
-	// and then append it to the end if there is one.
-	std::string prevFrameShader;
+	// Temporal shaders share the same previous-presented-frame history texture.
+	// Keep their relative selection order, but run them after spatial filters/upscalers.
+	std::vector<std::string> temporalShaders;
 	for (auto iter = names->begin(); iter != names->end(); ) {
 		const ShaderInfo *info = GetPostShaderInfo(*iter);
-		if (info) {
-			if (info->usePreviousFrame) {
-				prevFrameShader = *iter;
-				iter = names->erase(iter++);
-				continue;
-			}
+		if (info && info->usePreviousFrame) {
+			temporalShaders.push_back(*iter);
+			iter = names->erase(iter);
+		} else {
+			++iter;
 		}
-		++iter;
 	}
 
-	if (!prevFrameShader.empty()) {
-		names->push_back(prevFrameShader);
-	}
+	names->insert(names->end(), temporalShaders.begin(), temporalShaders.end());
 }

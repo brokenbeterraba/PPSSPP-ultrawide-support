@@ -9,6 +9,7 @@ varying vec2 v_position;
 
 uniform vec2 u_texelDelta; // (1.0 / bufferWidth, 1.0 / bufferHeight)
 uniform vec2 u_pixelDelta; // (1.0 / targetWidth, 1.0 / targetHeight)
+uniform vec4 u_setting; // x = sharp-bilinear strength
 
 // Returns pixel sharpened to nearest pixel boundary.
 vec2 sharpSample(vec4 texSize, vec2 coord) {
@@ -20,6 +21,7 @@ vec2 sharpSample(vec4 texSize, vec2 coord) {
 
 void main() {
 	vec2 sharpPos = sharpSample(vec4(u_texelDelta, 1.0 / u_texelDelta), v_position);
-	vec4 color = texture2D(sampler0, sharpPos);
-	gl_FragColor = color;
+	vec4 smoothColor = texture2D(sampler0, v_position);
+	vec4 sharpColor = texture2D(sampler0, sharpPos);
+	gl_FragColor = mix(smoothColor, sharpColor, clamp(u_setting.x, 0.0, 1.0));
 }
