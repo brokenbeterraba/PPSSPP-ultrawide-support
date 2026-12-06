@@ -1322,9 +1322,11 @@ void PresentationCommon::CalculateRenderResolution(const DisplayLayoutConfig &co
 	bool firstIsUpscalingFilter = shaderInfo.empty() ? false : shaderInfo.front()->isUpscalingFilter;
 	int firstSSAAFilterLevel = shaderInfo.empty() ? 0 : shaderInfo.front()->SSAAFilterLevel;
 
-	// In auto mode (zoom == 0), round up to an integer zoom factor for the render size.
+	// Auto mode may render at native resolution when the first shader is an upscaler.
+	// A manually selected internal resolution must remain authoritative, even with FSR/GSR.
+	const bool autoResolution = g_Config.iInternalResolution == 0;
 	int zoom = g_Config.iInternalResolution;
-	if (zoom == 0 || firstSSAAFilterLevel >= 2) {
+	if (autoResolution || firstSSAAFilterLevel >= 2) {
 		// auto mode, use the longest dimension
 		if (!config.InternalRotationIsPortrait()) {
 			zoom = (PSP_CoreParameter().pixelWidth + 479) / 480;
@@ -1334,7 +1336,7 @@ void PresentationCommon::CalculateRenderResolution(const DisplayLayoutConfig &co
 		if (firstSSAAFilterLevel >= 2)
 			zoom *= firstSSAAFilterLevel;
 	}
-	if (zoom <= 1 || firstIsUpscalingFilter)
+	if (zoom <= 1 || (firstIsUpscalingFilter && autoResolution))
 		zoom = 1;
 
 	if (upscaling) {
