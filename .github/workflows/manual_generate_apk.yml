@@ -90,6 +90,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y glslang-tools
+          # Compile every selectable screen-space effect for both shader backends.
           python3 tools/validate_postfx_shaders.py
 
       - name: Setup JDK
