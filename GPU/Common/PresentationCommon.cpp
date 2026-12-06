@@ -998,19 +998,37 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		draw_->UpdateBuffer(vdata_, (const uint8_t *)verts, 0, postVertsOffset, Draw::UPDATE_DISCARD);
 	}
 
-	// If we need to save the previous frame, we have to save any final pass in a framebuffer.
-	if (isFinalAtOutputResolution && !previousFramebuffers_.empty()) {
-		Draw::Pipeline *postShaderPipeline = postShaderPipelines_.back();
-		const ShaderInfo *shaderInfo = &postShaderInfo_.back();
-
-		// Pick the next to render to.
+	// Keep an unprocessed source-frame history for temporal effects.
+	//
+	// Do not run the temporal shader again to populate its own history: doing so
+	// feeds the already-filtered image back into the next frame and compounds
+	// ghosting/blur. Motion estimation must compare the current game image with
+	// the previous *game* image, not with a previous post-processing result.
+	if (!previousFramebuffers_.empty()) {
 		previousIndex_++;
 		if (previousIndex_ >= (int)previousFramebuffers_.size())
 			previousIndex_ = 0;
-		Draw::Framebuffer *postShaderFramebuffer = previousFramebuffers_[previousIndex_];
+		Draw::Framebuffer *historyFramebuffer = previousFramebuffers_[previousIndex_];
 
-		draw_->BindFramebufferAsRenderTarget(postShaderFramebuffer, {Draw::RPAction::CLEAR, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "InterFrameBlit");
-		performShaderPass(shaderInfo, postShaderFramebuffer, postShaderPipeline, postVertsOffset);
+		int historyWidth = 0;
+		int historyHeight = 0;
+		draw_->GetFramebufferDimensions(historyFramebuffer, &historyWidth, &historyHeight);
+		draw_->BindFramebufferAsRenderTarget(historyFramebuffer,
+			{Draw::RPAction::CLEAR, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostFXRawFrameHistory");
+		draw_->SetViewport({0.0f, 0.0f, (float)historyWidth, (float)historyHeight, 0.0f, 1.0f});
+		draw_->SetScissorRect(0, 0, historyWidth, historyHeight);
+
+		// Copy the original game source, bypassing the post-shader chain.
+		// The full-screen vertices are already present at verts[4..7].
+		Draw::VsTexColUB copyUniforms{};
+		const Lin::Matrix4x4 identity = Lin::Matrix4x4::identity();
+		memcpy(copyUniforms.WorldViewProj, identity.m, sizeof(copyUniforms.WorldViewProj));
+		draw_->BindPipeline(texColor_);
+		draw_->UpdateDynamicUniformBuffer(&copyUniforms, sizeof(copyUniforms));
+		BindSource(0, false);
+		draw_->BindSamplerStates(0, 1, &samplerLinear_);
+		draw_->BindVertexBuffer(vdata_, postVertsOffset);
+		draw_->Draw(4, 0);
 	}
 }
 
