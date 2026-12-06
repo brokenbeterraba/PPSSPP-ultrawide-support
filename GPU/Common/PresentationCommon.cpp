@@ -467,12 +467,7 @@ bool PresentationCommon::BuildPostShader(const DisplayLayoutConfig &config, cons
 		if (!postShaderFramebuffers_.empty())
 			draw_->GetFramebufferDimensions(postShaderFramebuffers_.back(), &nextWidth, &nextHeight);
 
-		if (next && next->isUpscalingFilter) {
-			// Force 1x for this shader, so the next can upscale.
-			const bool isPortrait = config.InternalRotationIsPortrait();
-			nextWidth = isPortrait ? 272 : 480;
-			nextHeight = isPortrait ? 480 : 272;
-		} else if (next && next->SSAAFilterLevel >= 2) {
+		if (next && next->SSAAFilterLevel >= 2) {
 			// Increase the resolution this shader outputs for the next to SSAA.
 			nextWidth *= next->SSAAFilterLevel;
 			nextHeight *= next->SSAAFilterLevel;
