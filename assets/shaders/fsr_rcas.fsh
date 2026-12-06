@@ -1,98 +1,93 @@
-// MIT License
-//
+// AMD FidelityFX FSR 1 - RCAS (Robust Contrast Adaptive Sharpening).
+// Adapted from GPUOpen-Effects/FidelityFX-FSR ffx-fsr/ffx_fsr1.h.
 // Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
 //
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-//
-// The above copyright notice and this permission notice shall be included in all
-// copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
+// The 32-bit RCAS kernel is ported to a GLSL ES 1.00 fragment pass.
+// Unlike EASU, RCAS does not scale; it sharpens the already-upscaled image.
+// The slider is expressed in stops: 0 = maximum sharpening, higher = less.
 
 #ifdef GL_ES
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 precision mediump int;
 #endif
 
-// ------------------------------------------------------------------
-//  Texture & uniforms
-// ------------------------------------------------------------------
-#ifdef SHADER_API_D3D11
-uniform sampler2D sampler0 : register(s0);
-#else
 uniform sampler2D sampler0;
-#endif
+uniform vec2 u_texelDelta;
+uniform vec4 u_setting;  // x = RCAS sharpness in stops.
+varying vec2 v_texcoord0;
 
-uniform vec2  u_texelDelta;    // 1.0 / viewportSize
-uniform vec4  u_setting;       // x = user sharpness (0…1)
+const float FSR_RCAS_LIMIT = 0.25 - (1.0 / 16.0);
+const float EPSILON = 0.000001;
 
-varying vec2  v_texcoord0;
-
-// ------------------------------------------------------------------
-//  Constants
-// ------------------------------------------------------------------
-const vec3  lumCoef    = vec3(0.2126, 0.7152, 0.0722);   // Rec.709
-const float rcasPeak   = 8.0 - 3.0;                      // = 5.0
-const float rcasInvP   = 1.0 / rcasPeak;
-const float FSR_EPS    = 0.0001;
-
-// Offsets for 4-tap cross pattern
-const vec2 offN = vec2( 0.0,-1.0);
-const vec2 offW = vec2(-1.0, 0.0);
-const vec2 offE = vec2( 1.0, 0.0);
-const vec2 offS = vec2( 0.0, 1.0);
-
-// ------------------------------------------------------------------
-//  RCAS kernel – unchanged logic
-// ------------------------------------------------------------------
-vec4 FsrRcasVanilla(vec2 uv)
-{
-    vec3 C = texture2D(sampler0, uv).rgb;
-    float CL = dot(C, lumCoef);
-
-    vec3 N = texture2D(sampler0, uv + offN * u_texelDelta).rgb;
-    vec3 W = texture2D(sampler0, uv + offW * u_texelDelta).rgb;
-    vec3 E = texture2D(sampler0, uv + offE * u_texelDelta).rgb;
-    vec3 S = texture2D(sampler0, uv + offS * u_texelDelta).rgb;
-
-    float NL = dot(N, lumCoef);
-    float WL = dot(W, lumCoef);
-    float EL = dot(E, lumCoef);
-    float SL = dot(S, lumCoef);
-
-    // Adaptive range
-    vec3 minRGB = min(min(min(N, W), min(E, S)), C);
-    vec3 maxRGB = max(max(max(N, W), max(E, S)), C);
-    vec3 invMax = 1.0 / (maxRGB + FSR_EPS);
-    vec3 amp    = clamp(min(minRGB, 2.0 - maxRGB) * invMax, 0.0, 1.0);
-    amp         = inversesqrt(amp + FSR_EPS);
-
-    float w = -rcasInvP / dot(amp, lumCoef);
-
-    float sumL   = NL + WL + EL + SL;
-    float invDen = 1.0 / (4.0 * w + 1.0);
-    float sharpL = clamp((sumL * w + CL) * invDen, 0.0, 1.0);
-
-    vec3  chroma      = C - vec3(CL);
-    vec3  sharpColor  = chroma + vec3(sharpL);
-
-    vec3  outColor    = mix(C, sharpColor, u_setting.x);
-    return vec4(outColor, 1.0);
+float SafeRcp(float value) {
+  return abs(value) > EPSILON ? 1.0 / value : 0.0;
 }
 
-// ------------------------------------------------------------------
-void main()
-{
-    gl_FragColor = FsrRcasVanilla(v_texcoord0);
+vec3 LoadColor(vec2 uv) {
+  return texture2D(sampler0, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+}
+
+void main() {
+  vec2 uv = v_texcoord0.xy;
+  vec2 dx = vec2(u_texelDelta.x, 0.0);
+  vec2 dy = vec2(0.0, u_texelDelta.y);
+
+  // Minimal 3x3 neighborhood, cross pattern:
+  //       b
+  //     d e f
+  //       h
+  vec3 b = LoadColor(uv - dy);
+  vec3 d = LoadColor(uv - dx);
+  vec3 e = LoadColor(uv);
+  vec3 f = LoadColor(uv + dx);
+  vec3 h = LoadColor(uv + dy);
+
+  // AMD RCAS green-weighted luma x2.
+  float bL = b.b * 0.5 + (b.r * 0.5 + b.g);
+  float dL = d.b * 0.5 + (d.r * 0.5 + d.g);
+  float eL = e.b * 0.5 + (e.r * 0.5 + e.g);
+  float fL = f.b * 0.5 + (f.r * 0.5 + f.g);
+  float hL = h.b * 0.5 + (h.r * 0.5 + h.g);
+
+  // RCAS noise detection and denoise weighting.
+  float noise = 0.25 * (bL + dL + fL + hL) - eL;
+  float lumaMax = max(max(max(bL, dL), eL), max(fL, hL));
+  float lumaMin = min(min(min(bL, dL), eL), min(fL, hL));
+  noise = clamp(abs(noise) * SafeRcp(lumaMax - lumaMin), 0.0, 1.0);
+  noise = 1.0 - 0.5 * noise;
+
+  // Min and max of the four surrounding taps.
+  vec3 min4 = min(min(b, d), min(f, h));
+  vec3 max4 = max(max(b, d), max(f, h));
+
+  // Per-channel limiters prevent overshoot beyond the local [0,1] range.
+  vec3 hitMin = min(min4, e) * vec3(
+    SafeRcp(4.0 * max4.r),
+    SafeRcp(4.0 * max4.g),
+    SafeRcp(4.0 * max4.b));
+  vec3 hitMax = (vec3(1.0) - max(max4, e)) * vec3(
+    SafeRcp(4.0 * min4.r - 4.0),
+    SafeRcp(4.0 * min4.g - 4.0),
+    SafeRcp(4.0 * min4.b - 4.0));
+
+  vec3 lobeRGB = max(-hitMin, hitMax);
+  float lobe = max(-FSR_RCAS_LIMIT, min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.0));
+
+  // FsrRcasCon(): linear sharpness = exp2(-stops).
+  float sharpnessStops = clamp(u_setting.x, 0.0, 2.0);
+  float sharpnessScale = exp2(-sharpnessStops);
+  lobe *= sharpnessScale;
+
+  // Enable AMD's optional noise suppression to avoid amplifying grain.
+  lobe *= noise;
+
+  // Resolve the 5-tap cross filter.
+  float resolve = SafeRcp(4.0 * lobe + 1.0);
+  vec3 result = (lobe * (b + d + f + h) + e) * resolve;
+  gl_FragColor = vec4(clamp(result, 0.0, 1.0), 1.0);
 }
