@@ -312,7 +312,7 @@ void PresentationCommon::CalculatePostShaderUniforms(int bufferWidth, int buffer
 	uniforms->setting[3] = GetShaderSettingValue(shaderInfo, 3, "SettingCurrentValue4");
 	// Keep temporal validity in an existing setting slot so the shared post-shader
 	// uniform layout remains identical for OpenGL and Vulkan backends.
-	if (shaderInfo->section == "TAAImageOnly") {
+	if (shaderInfo->section == "TAAImageOnly" || shaderInfo->section == "MotionBlurScreen") {
 		uniforms->setting[3] = temporalHistoryValid_ ? 1.0f : 0.0f;
 	} else if (shaderInfo->useDepthBuffer) {
 		uniforms->setting[3] = shaderInfo->useDepthBuffer && srcFramebuffer_ &&
