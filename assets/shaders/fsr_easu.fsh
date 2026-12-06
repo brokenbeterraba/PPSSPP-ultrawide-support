@@ -167,8 +167,10 @@ vec3 FsrEasuF(vec2 ip, vec4 con0, vec4 con1, vec4 con2, vec4 con3)
 
 // ---------- entry point ----------
 void main() {
-    vec2 texSize   = vec2(1.0) / u_texelDelta;  // texture resolution
-    vec2 outSize   = vec2(1.0) / u_texelDelta;  // if canvas == texture, same
+    vec2 texSize = vec2(1.0) / u_texelDelta;
+    // u_pixelDelta describes the destination framebuffer, which may be larger
+    // than the internal PSP render target when an upscaler is active.
+    vec2 outSize = vec2(1.0) / max(u_pixelDelta, vec2(0.000001));
 
     vec4 con0, con1, con2, con3;
     FsrEasuCon(con0, con1, con2, con3,
