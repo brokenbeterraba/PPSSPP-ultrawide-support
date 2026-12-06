@@ -842,7 +842,10 @@ static constexpr ConfigSetting displayLayoutSettings[] = {
 	ConfigSetting("DisplayOffsetY", SETTING(g_Config.displayLayoutLandscape, fDisplayOffsetY), CfgFlag::PER_GAME),
 	ConfigSetting("DisplayScale", SETTING(g_Config.displayLayoutLandscape, fDisplayScale), CfgFlag::PER_GAME),
 	ConfigSetting("DisplayIntegerScale", SETTING(g_Config.displayLayoutLandscape, bDisplayIntegerScale), CfgFlag::PER_GAME),
-	ConfigSetting("DisplayAspectRatio", SETTING(g_Config.displayLayoutLandscape, fDisplayAspectRatio), CfgFlag::PER_GAME),
+	ConfigSetting("DisplayAspectRatio", SETTING(g_Config.displayLayoutLandscape, fDisplayAspectRatio), CfgFlag::PER_GAME)
+		.Label(I18NCat::GRAPHICS, "Manual aspect ratio").Range(0.5f, 5.0f, 0.01f),
+	ConfigSetting("AutoAspectRatio", SETTING(g_Config.displayLayoutLandscape, bAutoAspectRatio), true, CfgFlag::PER_GAME)
+		.Label(I18NCat::GRAPHICS, "Fill screen automatically"),
 	ConfigSetting("IgnoreScreenInsets", SETTING(g_Config.displayLayoutLandscape, bIgnoreScreenInsets), CfgFlag::PER_GAME),
 	ConfigSetting("Overlay", SETTING(g_Config.displayLayoutLandscape, sOverlay), "", CfgFlag::PER_GAME),
 	ConfigSetting("InternalScreenRotation", SETTING(g_Config.displayLayoutLandscape, iInternalScreenRotation), CfgFlag::PER_GAME),
@@ -1632,6 +1635,19 @@ static constexpr ConfigSetting vrSettings[] = {
 		.Label(I18NCat::VR, "Heads-up display scale").Range(0.0f, 1.5f, 0.1f),
 };
 
+static constexpr ConfigSetting extendedViewSettings[] = {
+	ConfigSetting("ExtendedView", SETTING(g_Config, bEnableExtendedView), false, CfgFlag::PER_GAME)
+		.Label(I18NCat::GRAPHICS, "Enable extended camera view"),
+	ConfigSetting("ExtendedViewScale", SETTING(g_Config, fExtendedViewScale), 100.0f, CfgFlag::PER_GAME)
+		.Label(I18NCat::GRAPHICS, "Additional horizontal view").Range(100.0f, 200.0f, 5.0f).Units("%"),
+	ConfigSetting("TouchFreeCamera", SETTING(g_Config, bTouchFreeCamera), false, CfgFlag::PER_GAME)
+		.Label(I18NCat::DEVELOPER, "Free camera by touch"),
+	ConfigSetting("TouchCameraSensitivity", SETTING(g_Config, fTouchCameraSensitivity), 1.0f, CfgFlag::PER_GAME)
+		.Label(I18NCat::DEVELOPER, "Free camera sensitivity").Range(0.2f, 3.0f, 0.1f),
+	ConfigSetting("TouchCameraUseMotionSensor", SETTING(g_Config, bTouchCameraUseMotionSensor), false, CfgFlag::PER_GAME)
+		.Label(I18NCat::DEVELOPER, "Use motion sensor"),
+};
+
 // The first column says what structure the parameters are relative to.
 static const ConfigSectionMeta g_sectionMeta[] = {
 	{ &g_Config, generalSettings, ARRAY_SIZE(generalSettings), "General" },
@@ -1645,6 +1661,7 @@ static const ConfigSectionMeta g_sectionMeta[] = {
 	{ &g_Config, jitSettings, ARRAY_SIZE(jitSettings), "JIT" },
 	{ &g_Config, themeSettings, ARRAY_SIZE(themeSettings), "Theme" },
 	{ &g_Config, vrSettings, ARRAY_SIZE(vrSettings), "VR" },
+	{ &g_Config, extendedViewSettings, ARRAY_SIZE(extendedViewSettings), "ExtendedView" },
 	{ &g_Config, achievementSettings, ARRAY_SIZE(achievementSettings), "Achievements" },
 	{ &g_Config, upgradeSettings, ARRAY_SIZE(upgradeSettings), "Upgrade" },
 	{ &g_Config.displayLayoutLandscape, displayLayoutSettings, ARRAY_SIZE(displayLayoutSettings), "DisplayLayout.Landscape", "Graphics" },  // We read the old settings from [Graphics], since most people played in landscape before.

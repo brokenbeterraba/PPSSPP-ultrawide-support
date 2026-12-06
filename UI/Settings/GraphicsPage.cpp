@@ -404,4 +404,21 @@ void BuildGraphicsSettings(SettingsPage *page) {
 		AddOverlayList(parent, host->PageScreenManager());
 		return parent->GetViewByIndex(parent->GetNumSubviews() - 1);
 	});
+
+	// Extended camera view lives at the bottom of Graphics.
+	DisplayLayoutConfig &layout = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());
+	page->Header("Screen Scale");
+	page->Description({I18NCat::GRAPHICS, "ExtendedViewDescription", "Expands the 3D camera view to match the screen without stretching. Automatic mode fills landscape displays. This experimental feature currently requires Vulkan."});
+	page->Setting(&g_Config.bEnableExtendedView).EnabledFunc([] {
+		return GetGPUBackend() == GPUBackend::VULKAN;
+	});
+	page->Setting(&layout.bAutoAspectRatio).EnabledFunc([] {
+		return GetGPUBackend() == GPUBackend::VULKAN && g_Config.bEnableExtendedView;
+	});
+	page->Setting(&layout.fDisplayAspectRatio).EnabledFunc([&layout] {
+		return GetGPUBackend() == GPUBackend::VULKAN && g_Config.bEnableExtendedView && !layout.bAutoAspectRatio;
+	});
+	page->Setting(&g_Config.fExtendedViewScale).EnabledFunc([] {
+		return GetGPUBackend() == GPUBackend::VULKAN && g_Config.bEnableExtendedView;
+	});
 }

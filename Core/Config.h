@@ -87,6 +87,7 @@ struct DisplayLayoutConfig : public ConfigBlock {
 	float fDisplayScale = 1.0f;   // Relative to the most constraining axis (x or y).
 	bool bDisplayIntegerScale = false;  // Snaps scaling to integer scale factors in raw pixels.
 	float fDisplayAspectRatio = 1.0f;  // Stored relative to the PSP's native ratio, so 1.0 is the normal pixel aspect ratio.
+	bool bAutoAspectRatio = true;  // Match the output viewport aspect ratio when extended view is enabled.
 	int iInternalScreenRotation = ROTATION_LOCKED_HORIZONTAL;  // The internal screen rotation angle. Useful for vertical SHMUPs and similar.
 	bool bRotateControlsWithScreen = true;  // Rotate gamepad controls along with the internal screen rotation.
 	bool bIgnoreScreenInsets = true;  // Android: Center screen disregarding insets if this is enabled.
@@ -729,6 +730,16 @@ public:
 	float fCanvas3DDistance;
 	float fFieldOfViewPercentage;
 	float fHeadUpDisplayScale;
+
+	// Extended view and free camera. Runtime yaw, pitch, and forward offset reset when a game starts.
+	bool bEnableExtendedView = false;
+	float fExtendedViewScale = 100.0f;
+	bool bTouchFreeCamera = false;
+	float fTouchCameraSensitivity = 1.0f;
+	bool bTouchCameraUseMotionSensor = false;
+	float fTouchCameraYaw = 0.0f;
+	float fTouchCameraPitch = 0.0f;
+	float fTouchCameraForward = 0.0f;
 
 	// Debugger
 	int iDisasmWindowX;

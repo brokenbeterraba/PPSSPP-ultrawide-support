@@ -11,6 +11,7 @@
 #include "Common/TimeUtil.h"
 #include "Common/VR/PPSSPPVR.h"
 #include "Core/Config.h"
+#include "Core/System.h"
 #include "GPU/GPUState.h"
 #include "GPU/Common/FramebufferManagerCommon.h"
 #include "GPU/Common/GPUStateUtils.h"
@@ -18,6 +19,34 @@
 #include "GPU/Math3D.h"
 
 using namespace Lin;
+
+static bool IsPerspectiveProjection(const float *projection) {
+	return fabsf(projection[11]) > 0.0001f && fabsf(projection[15]) < 0.0001f;
+}
+
+static void GetExtendedViewExpansion(float *horizontal, float *vertical) {
+	*horizontal = 1.0f;
+	*vertical = 1.0f;
+	if (!g_Config.bEnableExtendedView || GetGPUBackend() != GPUBackend::VULKAN || IsVREnabled()) {
+		return;
+	}
+	const DisplayLayoutConfig &layout = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());
+	if (layout.InternalRotationIsPortrait()) {
+		return;
+	}
+	constexpr float pspAspect = 480.0f / 272.0f;
+	float outputAspect = pspAspect * layout.fDisplayAspectRatio;
+	if (layout.bAutoAspectRatio && g_display.pixel_xres > 0 && g_display.pixel_yres > 0) {
+		outputAspect = (float)g_display.pixel_xres / (float)g_display.pixel_yres;
+	}
+	if (outputAspect > pspAspect) {
+		*horizontal = outputAspect / pspAspect;
+	} else if (outputAspect > 1.0f) {
+		*vertical = pspAspect / outputAspect;
+	}
+	const float extraExpansion = std::clamp(g_Config.fExtendedViewScale, 100.0f, 200.0f) / 100.0f;
+	*horizontal *= extraExpansion;
+}
 
 void UpdateRotation(float rotMatrix[4], bool useBufferedRendering) {
 	if (!gstate_c.Use(GPU_USE_PRE_ROTATION) || useBufferedRendering) {
@@ -104,6 +133,17 @@ void BaseUpdateUniforms(UB_VS_FS_Base *ub, uint64_t dirtyUniforms, bool useBuffe
 
 	if (dirtyUniforms & DIRTY_PROJMATRIX) {
 		CopyMatrix4x4(ub->proj, gstate.projMatrix);
+		if (IsPerspectiveProjection(gstate.projMatrix)) {
+			float horizontalExpansion = 1.0f;
+			float verticalExpansion = 1.0f;
+			GetExtendedViewExpansion(&horizontalExpansion, &verticalExpansion);
+			if (horizontalExpansion > 1.0001f) {
+				ub->proj[0] /= horizontalExpansion;
+			}
+			if (verticalExpansion > 1.0001f) {
+				ub->proj[5] /= verticalExpansion;
+			}
+		}
 		ub->rotation = useBufferedRendering ? 0 : (float)g_display.rotation;
 	}
 
@@ -144,7 +184,41 @@ void BaseUpdateUniforms(UB_VS_FS_Base *ub, uint64_t dirtyUniforms, bool useBuffe
 		ConvertMatrix4x3To3x4Transposed(ub->world, gstate.worldMatrix);
 	}
 	if (dirtyUniforms & DIRTY_VIEWMATRIX) {
-		ConvertMatrix4x3To3x4Transposed(ub->view, gstate.viewMatrix);
+		if (g_Config.bEnableExtendedView && g_Config.bTouchFreeCamera && GetGPUBackend() == GPUBackend::VULKAN && !IsVREnabled() &&
+			IsPerspectiveProjection(gstate.projMatrix) &&
+			(fabsf(g_Config.fTouchCameraYaw) > 0.001f || fabsf(g_Config.fTouchCameraPitch) > 0.001f || fabsf(g_Config.fTouchCameraForward) > 0.001f)) {
+			float viewData[16];
+			ConvertMatrix4x3To4x4Transposed(viewData, gstate.viewMatrix);
+			Lin::Matrix4x4 gameView;
+			memcpy(gameView.m, viewData, sizeof(viewData));
+
+			constexpr float degreesToRadians = 3.14159265358979323846f / 180.0f;
+			const float yaw = g_Config.fTouchCameraYaw * degreesToRadians;
+			const float pitch = g_Config.fTouchCameraPitch * degreesToRadians;
+			const float cy = cosf(yaw);
+			const float sy = sinf(yaw);
+			const float cp = cosf(pitch);
+			const float sp = sinf(pitch);
+
+			Lin::Matrix4x4 yawMatrix = Lin::Matrix4x4::identity();
+			yawMatrix.xx = cy;
+			yawMatrix.xz = sy;
+			yawMatrix.zx = -sy;
+			yawMatrix.zz = cy;
+
+			Lin::Matrix4x4 pitchMatrix = Lin::Matrix4x4::identity();
+			pitchMatrix.yy = cp;
+			pitchMatrix.yz = -sp;
+			pitchMatrix.zy = sp;
+			pitchMatrix.zz = cp;
+
+			Lin::Matrix4x4 adjustedView = pitchMatrix * yawMatrix * gameView;
+			// The view matrix stores camera translation in its final row.
+			adjustedView.wz -= g_Config.fTouchCameraForward;
+			memcpy(ub->view, adjustedView.m, sizeof(ub->view));
+		} else {
+			ConvertMatrix4x3To3x4Transposed(ub->view, gstate.viewMatrix);
+		}
 	}
 	if (dirtyUniforms & DIRTY_TEXMATRIX) {
 		ConvertMatrix4x3To3x4Transposed(ub->tex, gstate.tgenMatrix);

@@ -33,6 +33,7 @@
 
 #include <clocale>
 #include <algorithm>
+#include <cmath>
 #include <atomic>
 #include <condition_variable>
 #include <cstdlib>
@@ -2082,6 +2083,34 @@ void NativeAccelerometer(float tiltX, float tiltY, float tiltZ) {
 }
 
 void NativeGyroscope(float x, float y, float z, double timestamp) {
+	static double lastFreeCameraTimestamp = 0.0;
+	const bool useFreeCameraGyro = g_Config.bEnableExtendedView && g_Config.bTouchFreeCamera &&
+		g_Config.bTouchCameraUseMotionSensor && GetGPUBackend() == GPUBackend::VULKAN && !IsVREnabled();
+	if (useFreeCameraGyro) {
+		if (lastFreeCameraTimestamp > 0.0 && timestamp > lastFreeCameraTimestamp) {
+			const double dt = timestamp - lastFreeCameraTimestamp;
+			if (dt <= 0.1) {
+				constexpr float radiansToDegrees = 57.29577951308232f;
+				const float sensitivity = g_Config.fTouchCameraSensitivity;
+				const float yawDelta = (float)(y * dt) * radiansToDegrees * sensitivity;
+				const float pitchDelta = (float)(x * dt) * radiansToDegrees * sensitivity;
+				System_RunOnMainThread([yawDelta, pitchDelta]() {
+					if (!g_Config.bTouchCameraUseMotionSensor || !g_Config.bTouchFreeCamera) {
+						return;
+					}
+					g_Config.fTouchCameraYaw += yawDelta;
+					g_Config.fTouchCameraPitch = std::clamp(g_Config.fTouchCameraPitch + pitchDelta, -85.0f, 85.0f);
+					if (g_Config.fTouchCameraYaw > 360.0f || g_Config.fTouchCameraYaw < -360.0f) {
+						g_Config.fTouchCameraYaw = std::fmod(g_Config.fTouchCameraYaw, 360.0f);
+					}
+				});
+			}
+		}
+		lastFreeCameraTimestamp = timestamp;
+	} else {
+		lastFreeCameraTimestamp = 0.0;
+	}
+
 	if (g_Config.iTiltInputType == TILT_NULL) {
 		return;
 	}

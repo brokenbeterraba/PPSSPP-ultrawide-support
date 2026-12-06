@@ -17,7 +17,10 @@
 
 #include "ppsspp_config.h"
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
+#include <vector>
 
 using namespace std::placeholders;
 
@@ -32,6 +35,7 @@ using namespace std::placeholders;
 #include "Common/UI/Context.h"
 #include "Common/UI/Tween.h"
 #include "Common/UI/View.h"
+#include "Common/UI/ViewGroup.h"
 #include "Common/UI/AsyncImageFileView.h"
 #include "Common/UI/ScreenManager.h"
 #include "Common/VR/PPSSPPVR.h"
@@ -166,6 +170,11 @@ void EmuScreen::SetPSPAnalog(int iInternalScreenRotation, int stick, float x, fl
 EmuScreen::EmuScreen(const Path &filename, const Path &mountIso, std::optional<bool> umdAutoboot)
 	: gamePath_(filename), mountIso_(mountIso), umdAutoboot_(umdAutoboot), imposeHome_(std::make_unique<ImposeHomeScreen>()) {
 	saveStateSlot_ = SaveState::GetCurrentSlot();
+	g_Config.fTouchCameraYaw = 0.0f;
+	g_Config.fTouchCameraPitch = 0.0f;
+	g_Config.fTouchCameraForward = 0.0f;
+	freeCameraTouchId_ = -1;
+	freeCameraSecondaryTouchId_ = -1;
 	g_controlMapper.AddListener(this);
 
 	_dbg_assert_(coreState == CORE_POWERDOWN);
@@ -1234,6 +1243,104 @@ bool EmuScreen::touch(const TouchInput &touch) {
 			gameBoot_->Stop();
 		}
 		return true;
+	}
+
+	const bool chatVisible = chatMenu_ && chatMenu_->GetVisibility() == UI::V_VISIBLE;
+	const bool freeCameraEnabled = g_Config.bEnableExtendedView && g_Config.bTouchFreeCamera &&
+		GetGPUBackend() == GPUBackend::VULKAN && !IsVREnabled() && !chatVisible;
+	if ((touch.flags & TouchInputFlags::RELEASE_ALL) || !freeCameraEnabled) {
+		freeCameraTouchId_ = -1;
+		freeCameraSecondaryTouchId_ = -1;
+		freeCameraLastPinchDistance_ = 0.0f;
+	}
+
+	if (freeCameraTouchId_ != -1 && freeCameraEnabled) {
+		const auto updatePinchMovement = [this]() {
+			if (freeCameraSecondaryTouchId_ == -1) {
+				return;
+			}
+			const float dx = freeCameraLastX_ - freeCameraSecondaryX_;
+			const float dy = freeCameraLastY_ - freeCameraSecondaryY_;
+			const float distance = std::sqrt(dx * dx + dy * dy);
+			if (freeCameraLastPinchDistance_ > 0.0f) {
+				const float delta = distance - freeCameraLastPinchDistance_;
+				// Spreading fingers moves forward; pinching inward moves backward.
+				g_Config.fTouchCameraForward = std::clamp(g_Config.fTouchCameraForward + delta * 0.025f, -30.0f, 30.0f);
+			}
+			freeCameraLastPinchDistance_ = distance;
+		};
+
+		if (touch.id == freeCameraTouchId_) {
+			if (touch.flags & TouchInputFlags::MOVE) {
+				if (freeCameraSecondaryTouchId_ == -1) {
+					// A single finger rotates the camera. With two fingers, the gesture is translation only.
+					const float dx = touch.x - freeCameraLastX_;
+					const float dy = touch.y - freeCameraLastY_;
+					const float sensitivity = 0.35f * g_Config.fTouchCameraSensitivity;
+					g_Config.fTouchCameraYaw += dx * sensitivity;
+					g_Config.fTouchCameraPitch = std::clamp(g_Config.fTouchCameraPitch + dy * sensitivity, -85.0f, 85.0f);
+					if (g_Config.fTouchCameraYaw > 360.0f || g_Config.fTouchCameraYaw < -360.0f) {
+						g_Config.fTouchCameraYaw = std::fmod(g_Config.fTouchCameraYaw, 360.0f);
+					}
+				}
+				freeCameraLastX_ = touch.x;
+				freeCameraLastY_ = touch.y;
+				updatePinchMovement();
+			}
+			if (touch.flags & (TouchInputFlags::UP | TouchInputFlags::CANCEL)) {
+				freeCameraTouchId_ = -1;
+				freeCameraSecondaryTouchId_ = -1;
+				freeCameraLastPinchDistance_ = 0.0f;
+			}
+			return true;
+		}
+
+		if (touch.id == freeCameraSecondaryTouchId_) {
+			if (touch.flags & TouchInputFlags::MOVE) {
+				freeCameraSecondaryX_ = touch.x;
+				freeCameraSecondaryY_ = touch.y;
+				updatePinchMovement();
+			}
+			if (touch.flags & (TouchInputFlags::UP | TouchInputFlags::CANCEL)) {
+				freeCameraSecondaryTouchId_ = -1;
+				freeCameraLastPinchDistance_ = 0.0f;
+			}
+			return true;
+		}
+
+		if ((touch.flags & TouchInputFlags::DOWN) && freeCameraSecondaryTouchId_ == -1 &&
+			!(touch.flags & (TouchInputFlags::MOUSE | TouchInputFlags::VR_POINTER))) {
+			freeCameraSecondaryTouchId_ = touch.id;
+			freeCameraSecondaryX_ = touch.x;
+			freeCameraSecondaryY_ = touch.y;
+			const float dx = freeCameraLastX_ - freeCameraSecondaryX_;
+			const float dy = freeCameraLastY_ - freeCameraSecondaryY_;
+			freeCameraLastPinchDistance_ = std::sqrt(dx * dx + dy * dy);
+			return true;
+		}
+		// Ignore any extra pointers while the camera gesture owns the touch sequence.
+		return true;
+	}
+
+	if (freeCameraEnabled && (touch.flags & TouchInputFlags::DOWN) && freeCameraTouchId_ == -1 &&
+		!(touch.flags & (TouchInputFlags::MOUSE | TouchInputFlags::VR_POINTER)) && root_) {
+		std::vector<UI::View *> hitViews;
+		root_->Query(touch.x, touch.y, hitViews);
+		bool hitControl = false;
+		for (UI::View *view : hitViews) {
+			if (view->GetVisibility() == UI::V_VISIBLE &&
+				(dynamic_cast<GamepadComponent *>(view) || dynamic_cast<UI::Clickable *>(view))) {
+				hitControl = true;
+				break;
+			}
+		}
+		if (!hitControl) {
+			freeCameraTouchId_ = touch.id;
+			freeCameraLastX_ = touch.x;
+			freeCameraLastY_ = touch.y;
+			GamepadTouch();
+			return true;
+		}
 	}
 
 	bool ignoreGamepad = false;

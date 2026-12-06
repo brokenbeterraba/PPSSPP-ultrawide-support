@@ -151,7 +151,10 @@ void CalculateDisplayOutputRect(const DisplayLayoutConfig &config, FRect *rc, fl
 	float origRatio = !rotated ? origW / origH : origH / origW;
 	float frameRatio = frame.w / frame.h;
 
-	if (stretch) {
+	if (config.bAutoAspectRatio && g_Config.bEnableExtendedView && !rotated && frameRatio > 1.0f) {
+		// The extended camera projection adapts to the active landscape aspect; match the output viewport.
+		origRatio = frameRatio;
+	} else if (stretch) {
 		// Automatically set aspect ratio to match the display, IF the rotation matches the output display ratio! Otherwise, just
 		// ignore it because actually stretching will just look silly.
 		if (rotated == (outputOrientation == DeviceOrientation::Portrait)) {

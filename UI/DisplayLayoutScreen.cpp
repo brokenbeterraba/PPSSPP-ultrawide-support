@@ -287,12 +287,16 @@ void DisplayLayoutScreen::CreateViews() {
 			stretch->SetDisabledPtr(&config.bDisplayIntegerScale);
 		}
 
-		PopupSliderChoiceFloat *aspectRatio = scaleGroup->Add(new PopupSliderChoiceFloat(&config.fDisplayAspectRatio, 0.1f, 2.0f, 1.0f, gr->T("Aspect Ratio"), screenManager()));
-		aspectRatio->SetEnabledFunc([&config]() {
-			return !config.bDisplayStretch && !config.bDisplayIntegerScale;
-		});
-		aspectRatio->SetHasDropShadow(false);
-		aspectRatio->SetLiveUpdate(true);
+		// Extended View exposes this same manual ratio in Graphics → Screen Scale.
+		// Keep the legacy display-layout control only when Extended View is disabled.
+		if (!g_Config.bEnableExtendedView) {
+			PopupSliderChoiceFloat *aspectRatio = scaleGroup->Add(new PopupSliderChoiceFloat(&config.fDisplayAspectRatio, 0.1f, 2.0f, 1.0f, gr->T("Aspect Ratio"), screenManager()));
+			aspectRatio->SetEnabledFunc([&config]() {
+				return !config.bDisplayStretch && !config.bDisplayIntegerScale;
+			});
+			aspectRatio->SetHasDropShadow(false);
+			aspectRatio->SetLiveUpdate(true);
+		}
 
 		scaleGroup->Add(new CheckBox(&config.bDisplayIntegerScale, gr->T("Integer scale factor")));
 

@@ -189,6 +189,15 @@ private:
 
 	uint32_t clearColor_ = 0;
 
+	// Free-camera input: one finger looks around; a second finger controls forward/back movement.
+	int freeCameraTouchId_ = -1;
+	int freeCameraSecondaryTouchId_ = -1;
+	float freeCameraLastX_ = 0.0f;
+	float freeCameraLastY_ = 0.0f;
+	float freeCameraSecondaryX_ = 0.0f;
+	float freeCameraSecondaryY_ = 0.0f;
+	float freeCameraLastPinchDistance_ = 0.0f;
+
 	// The HOME button's quit screen (as impose draws it on a PSP).
 	std::unique_ptr<ImposeHomeScreen> imposeHome_;
 	// The PSP's game start intro, while a game boots (see GameBootAnimation).

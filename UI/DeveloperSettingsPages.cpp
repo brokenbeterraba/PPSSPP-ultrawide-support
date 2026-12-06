@@ -628,6 +628,21 @@ static void BuildCrashHistoryPage(SettingsPage *page) {
 	});
 }
 
+static void BuildCameraToolsPage(SettingsPage *page) {
+	page->Header("Camera Tools");
+	page->Description({I18NCat::DEVELOPER, "CameraToolsDescription", "Experimental camera controls for games using Extended View. Enable Extended View in Graphics first."});
+	page->Description({I18NCat::DEVELOPER, "FreeCameraControlsDescription", "Drag with one finger to look around. Spread two fingers to move forward, or pinch inward to move backward."});
+	page->Setting(&g_Config.bTouchFreeCamera).EnabledFunc([] {
+		return GetGPUBackend() == GPUBackend::VULKAN && g_Config.bEnableExtendedView;
+	});
+	page->Setting(&g_Config.fTouchCameraSensitivity).EnabledFunc([] {
+		return GetGPUBackend() == GPUBackend::VULKAN && g_Config.bEnableExtendedView && g_Config.bTouchFreeCamera;
+	});
+	page->Setting(&g_Config.bTouchCameraUseMotionSensor).EnabledFunc([] {
+		return GetGPUBackend() == GPUBackend::VULKAN && g_Config.bEnableExtendedView && g_Config.bTouchFreeCamera && System_GetPropertyBool(SYSPROP_HAS_GYRO);
+	});
+}
+
 void BuildDeveloperToolsPage(SettingsPage *page) {
 	auto link = [page](SettingText title, void (*build)(SettingsPage *)) {
 		page->Link(title, I18NCat::DEVELOPER, build);
@@ -635,6 +650,7 @@ void BuildDeveloperToolsPage(SettingsPage *page) {
 
 	link({ I18NCat::MAINSETTINGS, "General" }, &BuildGeneralPage);
 	link({ I18NCat::DEVELOPER, "Texture Replacement" }, &BuildTextureReplacementPage);
+	link({ I18NCat::DEVELOPER, "Camera Tools" }, &BuildCameraToolsPage);
 	link({ I18NCat::MAINSETTINGS, "Graphics" }, &BuildGraphicsPage);
 	link({ I18NCat::MAINSETTINGS, "Networking" }, &BuildNetworkPage);
 	link({ I18NCat::MAINSETTINGS, "Audio" }, &BuildAudioPage);

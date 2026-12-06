@@ -223,6 +223,13 @@ void ShaderManagerVulkan::ClearShaders() {
 uint64_t ShaderManagerVulkan::UpdateUniforms(bool useBufferedRendering, bool pixelMapped) {
 	DirtyDepalForDraw(pixelMapped);
 	uint64_t dirty = gstate_c.GetDirtyUniforms();
+	static bool extendedViewWasActive = false;
+	const bool extendedViewActive = g_Config.bEnableExtendedView && !IsVREnabled();
+	if (extendedViewActive || extendedViewWasActive) {
+		// Refresh the game matrices every draw while active, and once after disabling to restore them.
+		dirty |= DIRTY_PROJMATRIX | DIRTY_VIEWMATRIX;
+	}
+	extendedViewWasActive = extendedViewActive;
 	if (dirty != 0) {
 		if (dirty & DIRTY_BASE_UNIFORMS)
 			BaseUpdateUniforms(&uniforms_->ub_base, dirty, useBufferedRendering, pixelMapped);

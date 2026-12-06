@@ -1,81 +1,160 @@
 name: Manual Generate Android APK
+
 on:
+  push:
+    branches:
+      - main
+
   workflow_dispatch:
     inputs:
-
       buildVariant:
         type: choice
-        description: 'Build Variant'
+        description: Build Variant
         required: true
-        default: 'NormalOptimized'
-        options: 
-        - NormalOptimized
-        - NormalDebug
-        - VROptimized
-        - VRDebug
-        - LegacyOptimized
+        default: NormalOptimized
+        options:
+          - NormalOptimized
+          - NormalDebug
+          - VROptimized
+          - VRDebug
+          - LegacyOptimized
+
+permissions:
+  contents: read
 
 jobs:
-
   apk:
-    name: Generate ${{ github.event.inputs.buildVariant }} APK
-    runs-on: ubuntu-latest
+    name: Generate ${{ github.event.inputs.buildVariant || 'NormalOptimized' }} APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
 
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout source
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: recursive
 
-      - name: Check Valid Version Tags
-        id: valid-tags
+      - name: Fetch official PPSSPP version tags
         shell: bash
         run: |
-          echo "count=$(git tag -l 'v[0-9]*' | wc -l | tr -d ' ')" >> $GITHUB_OUTPUT
+          set -euo pipefail
 
-      - name: Fetch upstream tags # required for git describe to return a valid version and to preevnt androidGitVersion from crashing on a new fork
-        if: steps.valid-tags.outputs.count == '0'
-        run: |
-          # TODO: should try to fetch tags from whereever this repo was forked from before fetching from official repo
-          git remote add upstream https://github.com/hrydgard/ppsspp.git # fetching from official repo as a fallback
-          git fetch --deepen=15000 --no-recurse-submodules --tags --force upstream || exit 0
-        
+          if ! git remote get-url upstream >/dev/null 2>&1; then
+            git remote add upstream https://github.com/hrydgard/ppsspp.git
+          fi
+
+          # Atualiza as tags oficiais somente no checkout temporario do runner.
+          git fetch --no-recurse-submodules --force upstream \
+            '+refs/tags/v*:refs/tags/v*'
+
+          TAG="$(git describe --tags --match 'v[0-9]*' --abbrev=0)"
+
+          if [ -z "$TAG" ]; then
+            echo "::error::Nenhuma tag oficial v* alcancavel pelo commit."
+            exit 1
+          fi
+
+          COUNT="$(git rev-list "${TAG}..HEAD" --count)"
+
+          VERSION="${TAG#v}"
+          VERSION="${VERSION%%-*}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+
+          if ! [[ "$MAJOR" =~ ^[0-9]+$ &&
+                  "$MINOR" =~ ^[0-9]+$ &&
+                  "$PATCH" =~ ^[0-9]+$ &&
+                  "$COUNT" =~ ^[0-9]+$ ]]; then
+            echo "::error::Versao Git invalida: $TAG"
+            exit 1
+          fi
+
+          CODE=$((MAJOR * 100000000 +
+                  MINOR * 1000000 +
+                  PATCH * 10000 +
+                  COUNT))
+
+          if [ "$CODE" -le 0 ]; then
+            echo "::error::versionCode invalido: $CODE"
+            exit 1
+          fi
+
+          echo "Tag oficial: $TAG"
+          echo "Commits desde a tag: $COUNT"
+          echo "versionCode previsto: $CODE"
+
       - name: Setup JDK
         uses: actions/setup-java@v6.3.0
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
-          cache: 'gradle'
-        
-      #- name: Setup SDK # gradlew will install SDK automatically, thus this step not needed
-      #  uses: android-actions/setup-android@v3
-          
-      #- name: Setup NDK # gradle will install NDK (side by side) automatically, thus explictly seting up NDK here will cause not enough storage issue when building debug variant
-      #  uses: nttld/setup-ndk@v1
-      #  with:
-      #    ndk-version: r21e
+          cache: gradle
 
-      - name: Test androidGitVersion
+      - name: Validate Android version
+        shell: bash
         run: |
-          echo "count=${{steps.valid-tags.outputs.count}}"
-          gradle --quiet androidGitVersion
-      
-      - name: Assemble APK
-        run: ./gradlew assemble${{ github.event.inputs.buildVariant }} --stacktrace
-      
-      #- name: Gradle Test
-      #  run: bash ./gradlew test${{ github.event.inputs.buildVariant }}UnitTest --stacktrace
-      
-      - name: Package build
-        run: |
-          find . -name "*.apk"
-          mkdir ppsspp
-          if [ -e android/build/*/apk/*/*/*.apk ]; then
-            cp android/build/*/apk/*/*/*.apk ppsspp/
+          set -euo pipefail
+
+          gradle --no-daemon --quiet androidGitVersion
+
+          if [ ! -s android/versioncode.txt ]; then
+            echo "::error::Gradle nao gerou android/versioncode.txt"
+            exit 1
           fi
 
-      - name: Upload artifact
+          CODE="$(tr -d '[:space:]' < android/versioncode.txt)"
+
+          if ! [[ "$CODE" =~ ^[0-9]+$ ]] || [ "$CODE" -le 0 ]; then
+            echo "::error::Android versionCode invalido: $CODE"
+            exit 1
+          fi
+
+          echo "versionCode validado: $CODE"
+          echo "versionName: $(cat android/versionname.txt)"
+
+      - name: Assemble APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VARIANT="${{ github.event.inputs.buildVariant || 'NormalOptimized' }}"
+
+          echo "Compilando variante: $VARIANT"
+
+          ./gradlew --no-daemon \
+            "assemble${VARIANT}" \
+            --stacktrace
+
+      - name: Package APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p ppsspp
+
+          mapfile -d '' APKS < <(
+            find android/build/outputs/apk \
+              -type f -name '*.apk' -print0
+          )
+
+          if [ "${#APKS[@]}" -eq 0 ]; then
+            echo "::error::Nenhum APK foi encontrado."
+            find android/build -type f -name '*.apk' -print || true
+            exit 1
+          fi
+
+          for APK in "${APKS[@]}"; do
+            echo "APK encontrado: $APK"
+            cp "$APK" ppsspp/
+          done
+
+          echo "===== APKs GERADOS ====="
+          ls -lh ppsspp/
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: android-${{ github.event.inputs.buildVariant }} build
-          path: ppsspp/
+          name: android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-build
+          path: ppsspp/*.apk
+          if-no-files-found: error
+          retention-days: 14
