@@ -383,18 +383,22 @@ const std::vector<TextureShaderInfo> &GetAllTextureShaderInfo() {
 }
 
 void FixPostShaderOrder(std::vector<std::string> *names) {
-	// Temporal shaders share the same previous-presented-frame history texture.
-	// Keep their relative selection order, but run them after spatial filters/upscalers.
-	std::vector<std::string> temporalShaders;
+	// The presentation pipeline currently owns only one previous-frame history.
+	// Multiple temporal passes would all consume and recursively modify the same
+	// history, multiplying trails/blur. Until histories are isolated per effect,
+	// enforce the original one-temporal-pass rule. The last selected temporal
+	// shader wins, matching the historical PPSSPP behavior.
+	std::string temporalShader;
 	for (auto iter = names->begin(); iter != names->end(); ) {
 		const ShaderInfo *info = GetPostShaderInfo(*iter);
 		if (info && info->usePreviousFrame) {
-			temporalShaders.push_back(*iter);
+			temporalShader = *iter;
 			iter = names->erase(iter);
 		} else {
 			++iter;
 		}
 	}
 
-	names->insert(names->end(), temporalShaders.begin(), temporalShaders.end());
+	if (!temporalShader.empty())
+		names->push_back(temporalShader);
 }
