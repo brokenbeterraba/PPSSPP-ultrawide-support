@@ -37,6 +37,9 @@ struct PostShaderUniforms {
 	float setting[4];
 	float video; float pad[3];
 	float vr;
+	// Zero until the first unprocessed game frame has been copied into temporal history.
+	float historyValid;
+	float historyPad[3];
 	// Used on Direct3D9.
 	float gl_HalfPixel[4];
 };
@@ -236,6 +239,7 @@ protected:
 	ShaderInfo *stereoShaderInfo_ = nullptr;
 
 	int previousIndex_ = 0;
+	bool temporalHistoryValid_ = false;
 	PostShaderUniforms previousUniforms_{};
 
 	Draw::Texture *srcTexture_ = nullptr;
