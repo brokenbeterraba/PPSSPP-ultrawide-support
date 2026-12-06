@@ -15,9 +15,9 @@ The effects run inside PPSSPP's presentation path, on the game image before the 
 
 ## Temporal limitations
 
-The current PPSSPP final-image interface does not provide camera jitter, a complete motion-vector buffer, or a depth/normal buffer to presentation shaders. As a result, the TAA filter in this branch is an image-space temporal stabilizer, not a full motion-vector TAA implementation. It clips history to current neighborhood colors to reduce trails, but moving objects can still ghost. A true high-quality TAA would require injecting per-frame subpixel jitter before game rendering and supplying motion/depth information or a reliable reprojection stage.
+The current PPSSPP final-image interface does not provide camera jitter or a complete motion-vector buffer to presentation shaders. As a result, the TAA filter in this branch is an image-space temporal stabilizer, not a full motion-vector TAA implementation. It clips history to current neighborhood colors to reduce trails, but moving objects can still ghost. A true high-quality TAA would require injecting per-frame subpixel jitter before game rendering and supplying motion vectors or a reliable reprojection stage. The AO pass can sample source-frame depth when available, but it does not receive normals or world-space reconstruction data.
 
-MakeUp Ultra Fast's motion blur and AO implementations were inspected as references. Its motion blur relies on velocity and depth inputs, while its AO relies on Minecraft's depth texture and camera parameters; those inputs are not available to the PPSSPP final-image shader path. No MakeUp shader source code is copied into this branch.
+MakeUp Ultra Fast's motion blur and AO implementations were inspected as references. Its motion blur relies on velocity and depth inputs, which PPSSPP's final-image path does not provide as motion vectors. Its depth-based AO informed this pass: the PPSSPP source framebuffer depth attachment is sampled when the active renderer supports depth textures, with a color-only fallback for RAM frames or unsupported backends. The implementation remains screen-space and does not reconstruct normals. No MakeUp shader source code is copied into this branch.
 
 ## Internal and output resolution
 
