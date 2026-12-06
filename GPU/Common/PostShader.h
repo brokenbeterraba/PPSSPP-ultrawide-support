@@ -47,8 +47,10 @@ struct ShaderInfo {
 	int SSAAFilterLevel;
 	// Force constant/max refresh for animated filters
 	bool requires60fps;
-	// Takes previous frame as input (for blending effects.)
+	// Takes previous frame as input (for temporal effects.)
 	bool usePreviousFrame;
+	// Reads the source framebuffer's depth attachment when the backend can sample it.
+	bool useDepthBuffer;
 
 	struct Setting {
 		std::string name;
