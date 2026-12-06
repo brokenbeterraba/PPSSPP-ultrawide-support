@@ -712,10 +712,16 @@ void PresentationCommon::SourceBlank() {
 
 	srcWidth_ = 0;
 	srcHeight_ = 0;
+	// Never carry temporal color history across a blank frame (game switch,
+	// framebuffer recreation, or an output path that temporarily has no source).
+	temporalHistoryValid_ = false;
 }
 
 // If texture == null, that means there's nothing to display, so we should show a black screen in CopyToOutput.
 void PresentationCommon::SourceTexture(Draw::Texture *texture, int bufferWidth, int bufferHeight) {
+	// A size change invalidates the previous frame's coordinate mapping.
+	if (bufferWidth != srcWidth_ || bufferHeight != srcHeight_)
+		temporalHistoryValid_ = false;
 	// AddRef before release and assign in case it's the same.
 	texture->AddRef();
 
@@ -728,6 +734,9 @@ void PresentationCommon::SourceTexture(Draw::Texture *texture, int bufferWidth, 
 }
 
 void PresentationCommon::SourceFramebuffer(Draw::Framebuffer *fb, int bufferWidth, int bufferHeight) {
+	// A size change invalidates the previous frame's coordinate mapping.
+	if (bufferWidth != srcWidth_ || bufferHeight != srcHeight_)
+		temporalHistoryValid_ = false;
 	fb->AddRef();
 
 	DoRelease(srcTexture_);
