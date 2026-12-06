@@ -316,7 +316,7 @@ void PresentationCommon::CalculatePostShaderUniforms(int bufferWidth, int buffer
 		uniforms->setting[3] = temporalHistoryValid_ ? 1.0f : 0.0f;
 	} else if (shaderInfo->useDepthBuffer) {
 		uniforms->setting[3] = shaderInfo->useDepthBuffer && srcFramebuffer_ &&
-			srcFramebuffer_->HasDepthStencil() && draw_->GetDeviceCaps().textureDepthSupported ? 1.0f : 0.0f;
+			srcFramebuffer_->HasDepthStencil() && srcFramebuffer_->MultiSampleLevel() == 0 && draw_->GetDeviceCaps().textureDepthSupported ? 1.0f : 0.0f;
 	}
 }
 
@@ -954,7 +954,7 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 			draw_->BindFramebufferAsTexture(previousFramebuffer, 2, Draw::Aspect::COLOR_BIT, 0);
 			sampler2 = samplerLinear_;
 		} else if (shaderInfo->useDepthBuffer) {
-			if (srcFramebuffer_ && srcFramebuffer_->HasDepthStencil() && draw_->GetDeviceCaps().textureDepthSupported) {
+			if (srcFramebuffer_ && srcFramebuffer_->HasDepthStencil() && srcFramebuffer_->MultiSampleLevel() == 0 && draw_->GetDeviceCaps().textureDepthSupported) {
 				draw_->BindFramebufferAsTexture(srcFramebuffer_, 2, Draw::Aspect::DEPTH_BIT, 0);
 				sampler2 = samplerNearest_;
 			} else {
