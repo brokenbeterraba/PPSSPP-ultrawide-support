@@ -922,8 +922,16 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		}
 	}
 
-	// Grab the previous framebuffer early so we can change previousIndex_ when we want.
+	// Preserve the previous raw/pre-temporal frame for sampling, and reserve
+	// the other ring slot for the current frame immediately before the temporal pass.
 	Draw::Framebuffer *previousFramebuffer = previousFramebuffers_.empty() ? nullptr : previousFramebuffers_[previousIndex_];
+	Draw::Framebuffer *historyWriteFramebuffer = nullptr;
+	if (!previousFramebuffers_.empty()) {
+		previousIndex_++;
+		if (previousIndex_ >= (int)previousFramebuffers_.size())
+			previousIndex_ = 0;
+		historyWriteFramebuffer = previousFramebuffers_[previousIndex_];
+	}
 
 	const auto performShaderPass = [&](const ShaderInfo *shaderInfo, Draw::Framebuffer *postShaderFramebuffer, Draw::Pipeline *postShaderPipeline, int vertsOffset) {
 		if (postShaderOutput_) {
@@ -983,13 +991,43 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 			const ShaderInfo *shaderInfo = &postShaderInfo_[i];
 			Draw::Framebuffer *postShaderFramebuffer = postShaderFramebuffers_[i];
 
-			// Temporal framebuffers are reserved exclusively for raw game-frame history.
-			// Intermediate effect outputs stay in the ordinary post-processing pool.
-			draw_->BindFramebufferAsRenderTarget(postShaderFramebuffer, {Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostShader");
+			// Capture the input to the temporal pass before it changes the image.
+			// If spatial filters (for example EASU/GSR) ran before TAA, preserve
+			// their output at the same resolution instead of mixing it with raw input.
+			if (shaderInfo->usePreviousFrame && historyWriteFramebuffer) {
+				int historyWidth = 0;
+				int historyHeight = 0;
+				draw_->GetFramebufferDimensions(historyWriteFramebuffer, &historyWidth, &historyHeight);
+				draw_->BindFramebufferAsRenderTarget(historyWriteFramebuffer,
+					{Draw::RPAction::CLEAR, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostFXFrameHistory");
+				draw_->SetViewport({0.0f, 0.0f, (float)historyWidth, (float)historyHeight, 0.0f, 1.0f});
+				draw_->SetScissorRect(0, 0, historyWidth, historyHeight);
+
+				Draw::VsTexColUB copyUniforms{};
+				const Lin::Matrix4x4 identity = Lin::Matrix4x4::identity();
+				memcpy(copyUniforms.WorldViewProj, identity.m, sizeof(copyUniforms.WorldViewProj));
+				draw_->BindPipeline(texColor_);
+				draw_->UpdateDynamicUniformBuffer(&copyUniforms, sizeof(copyUniforms));
+				if (postShaderOutput_) {
+					draw_->BindFramebufferAsTexture(postShaderOutput_, 0, Draw::Aspect::COLOR_BIT, 0);
+				} else {
+					BindSource(0, false);
+				}
+				draw_->BindSamplerStates(0, 1, &samplerLinear_);
+				draw_->BindVertexBuffer(vdata_, postVertsOffset);
+				draw_->Draw(4, 0);
+			}
+
+			draw_->BindFramebufferAsRenderTarget(postShaderFramebuffer,
+				{Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostShader");
 
 			// Pick vertices 8-11 for the first pass.
 			int vertOffset = i == 0 ? (int)sizeof(Vertex) * 8 : (int)sizeof(Vertex) * 4;
 			performShaderPass(shaderInfo, postShaderFramebuffer, postShaderPipeline, vertOffset);
+			if (shaderInfo->usePreviousFrame) {
+				// This frame will be available as history starting next frame.
+				temporalHistoryValid_ = true;
+			}
 		}
 
 		if (isFinalAtOutputResolution && postShaderInfo_.back().isUpscalingFilter) {
@@ -1002,39 +1040,7 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		draw_->UpdateBuffer(vdata_, (const uint8_t *)verts, 0, postVertsOffset, Draw::UPDATE_DISCARD);
 	}
 
-	// Keep an unprocessed source-frame history for temporal effects.
-	//
-	// Do not run the temporal shader again to populate its own history: doing so
-	// feeds the already-filtered image back into the next frame and compounds
-	// ghosting/blur. Motion estimation must compare the current game image with
-	// the previous *game* image, not with a previous post-processing result.
-	if (!previousFramebuffers_.empty()) {
-		previousIndex_++;
-		if (previousIndex_ >= (int)previousFramebuffers_.size())
-			previousIndex_ = 0;
-		Draw::Framebuffer *historyFramebuffer = previousFramebuffers_[previousIndex_];
 
-		int historyWidth = 0;
-		int historyHeight = 0;
-		draw_->GetFramebufferDimensions(historyFramebuffer, &historyWidth, &historyHeight);
-		draw_->BindFramebufferAsRenderTarget(historyFramebuffer,
-			{Draw::RPAction::CLEAR, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostFXRawFrameHistory");
-		draw_->SetViewport({0.0f, 0.0f, (float)historyWidth, (float)historyHeight, 0.0f, 1.0f});
-		draw_->SetScissorRect(0, 0, historyWidth, historyHeight);
-
-		// Copy the original game source, bypassing the post-shader chain.
-		// The full-screen vertices are already present at verts[4..7].
-		Draw::VsTexColUB copyUniforms{};
-		const Lin::Matrix4x4 identity = Lin::Matrix4x4::identity();
-		memcpy(copyUniforms.WorldViewProj, identity.m, sizeof(copyUniforms.WorldViewProj));
-		draw_->BindPipeline(texColor_);
-		draw_->UpdateDynamicUniformBuffer(&copyUniforms, sizeof(copyUniforms));
-		BindSource(0, false);
-		draw_->BindSamplerStates(0, 1, &samplerLinear_);
-		draw_->BindVertexBuffer(vdata_, postVertsOffset);
-		draw_->Draw(4, 0);
-		temporalHistoryValid_ = true;
-	}
 }
 
 // Uploads the active overlay image if it changed. Returns false if there's nothing to draw.
