@@ -50,7 +50,7 @@ struct ShaderInfo {
 	// Takes previous frame as input (for temporal effects.)
 	bool usePreviousFrame;
 	// Reads the source framebuffer's depth attachment when the backend can sample it.
-	bool useDepthBuffer;
+	bool useDepthBuffer = false;
 
 	struct Setting {
 		std::string name;
