@@ -301,6 +301,7 @@ void PresentationCommon::CalculatePostShaderUniforms(int bufferWidth, int buffer
 	uniforms->timeDelta[3] = time[3] != previousUniforms_.time[3] ? 1.0f : 0.0f;
 	uniforms->video = hasVideo_ ? 1.0f : 0.0f;
 	uniforms->vr = IsVREnabled() && IsBigScreenVRMode() ? 1.0f : 0.0f;
+	uniforms->historyValid = temporalHistoryValid_ ? 1.0f : 0.0f;
 
 	// The shader translator tacks this onto our shaders, if we don't set it they render garbage.
 	uniforms->gl_HalfPixel[0] = u_pixel_delta * 0.5f;
@@ -430,6 +431,7 @@ bool PresentationCommon::CompilePostShader(const ShaderInfo *shaderInfo, Draw::P
 		{ "u_setting", 5, 5, UniformType::FLOAT4, offsetof(PostShaderUniforms, setting) },
 		{ "u_video", 6, 6, UniformType::FLOAT1, offsetof(PostShaderUniforms, video) },
 		{ "u_vr", 7, 7, UniformType::FLOAT1, offsetof(PostShaderUniforms, vr) },
+		{ "u_historyValid", 8, 8, UniformType::FLOAT1, offsetof(PostShaderUniforms, historyValid) },
 	} };
 
 	Draw::Pipeline *pipeline = CreatePipeline({ vs, fs }, true, &postShaderDesc);
@@ -673,6 +675,8 @@ void PresentationCommon::DestroyDeviceObjects() {
 
 void PresentationCommon::DestroyPostShader() {
 	usePostShader_ = false;
+	temporalHistoryValid_ = false;
+	previousIndex_ = 0;
 
 	DoReleaseVector(postShaderPipelines_);
 	DoReleaseVector(postShaderFramebuffers_);
@@ -972,15 +976,9 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 			Draw::Pipeline *postShaderPipeline = postShaderPipelines_[i];
 			const ShaderInfo *shaderInfo = &postShaderInfo_[i];
 			Draw::Framebuffer *postShaderFramebuffer = postShaderFramebuffers_[i];
-			if (!isFinalAtOutputResolution && i == postShaderFramebuffers_.size() - 1 && !previousFramebuffers_.empty()) {
-				// This is the last pass and we're going direct to the backbuffer after this.
-				// Redirect output to a separate framebuffer to keep the previous frame.
-				previousIndex_++;
-				if (previousIndex_ >= (int)previousFramebuffers_.size())
-					previousIndex_ = 0;
-				postShaderFramebuffer = previousFramebuffers_[previousIndex_];
-			}
 
+			// Temporal framebuffers are reserved exclusively for raw game-frame history.
+			// Intermediate effect outputs stay in the ordinary post-processing pool.
 			draw_->BindFramebufferAsRenderTarget(postShaderFramebuffer, {Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostShader");
 
 			// Pick vertices 8-11 for the first pass.
@@ -1029,6 +1027,7 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		draw_->BindSamplerStates(0, 1, &samplerLinear_);
 		draw_->BindVertexBuffer(vdata_, postVertsOffset);
 		draw_->Draw(4, 0);
+		temporalHistoryValid_ = true;
 	}
 }
 
