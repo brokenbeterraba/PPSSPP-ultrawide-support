@@ -12,6 +12,7 @@ varying vec2 v_position;
 
 uniform vec2 u_texelDelta;
 uniform vec2 u_pixelDelta;
+uniform vec4 u_setting; // x = spline36 filter strength
 
 const vec2 HALF_PIXEL = vec2(0.5, 0.5);
 
@@ -117,5 +118,7 @@ vec4 process(vec2 outputPos) {
 
 void main()
 {
-  gl_FragColor.rgba = process(v_position);
+  vec4 smoothSample = texture2D(sampler0, v_position);
+  vec4 splineSample = process(v_position);
+  gl_FragColor = mix(smoothSample, splineSample, clamp(u_setting.x, 0.0, 1.0));
 }
