@@ -1,16 +1,26 @@
-// Screen-space directional blur for final game image.
-// This is a camera/exposure-style blur, not object motion blur: no motion
-// vectors, scene depth, or game-specific velocity buffers are required.
+// Temporal screen-space motion blur without per-object motion vectors.
+// A frame-difference mask identifies pixels that changed between the previous
+// and current raw game frame. The selected global shutter direction is then
+// sampled only around those pixels. Static parts of the image remain sharp.
 
 #ifdef GL_ES
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;
+#endif
 precision mediump int;
 #endif
 
-uniform sampler2D sampler0;
-uniform vec2 u_pixelDelta;  // Destination pixel size, so radius is stable at every input scale.
-uniform vec4 u_setting;
+uniform sampler2D sampler0;  // Current game image.
+uniform sampler2D sampler2;  // Previous unprocessed game image.
+uniform vec2 u_pixelDelta;    // Destination pixel size; keeps shutter radius stable.
+uniform vec4 u_setting;       // x=radius, y=angle degrees, z=strength, w=history valid.
 varying vec2 v_texcoord0;
+
+float Luma(vec3 color) {
+  return dot(color, vec3(0.299, 0.587, 0.114));
+}
 
 void main() {
   vec2 uv = v_texcoord0.xy;
@@ -20,7 +30,20 @@ void main() {
   float angle = u_setting.y * 0.01745329252;
   float strength = clamp(u_setting.z, 0.0, 1.0);
 
-  if (radiusPixels < 0.1 || strength < 0.001) {
+  if (u_setting.w < 0.5 || radiusPixels < 0.1 || strength < 0.001) {
+    gl_FragColor = vec4(center, 1.0);
+    return;
+  }
+
+  vec3 previous = texture2D(sampler2, uv).rgb;
+  float lumaChange = abs(Luma(center) - Luma(previous));
+  float colorChange = length(center - previous);
+  float frameDifference = max(lumaChange, colorChange * 0.35);
+
+  // Reject sensor/quantization-level differences; ramp the blur mask only
+  // where the rendered game image actually changed between frames.
+  float movingMask = smoothstep(0.018, 0.12, frameDifference);
+  if (movingMask < 0.001) {
     gl_FragColor = vec4(center, 1.0);
     return;
   }
@@ -29,9 +52,8 @@ void main() {
   vec3 sum = center * 4.0;
   float totalWeight = 4.0;
 
-  // Eight symmetric taps around the current pixel. Symmetric sampling avoids
-  // introducing a one-sided ghost trail and exposes an easy shutter-radius
-  // control even when the emulator has no per-pixel velocity information.
+  // Eight symmetric taps around the current pixel. The frame-difference mask
+  // makes this a moving-region blur, not a permanent full-screen softener.
   for (int i = 1; i <= 4; ++i) {
     float t = float(i) * 0.25;
     float weight = 2.5 - float(i) * 0.35;
@@ -43,5 +65,5 @@ void main() {
   }
 
   vec3 blurred = sum / totalWeight;
-  gl_FragColor = vec4(mix(center, blurred, strength), 1.0);
+  gl_FragColor = vec4(mix(center, blurred, movingMask * strength), 1.0);
 }
