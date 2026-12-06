@@ -383,24 +383,21 @@ const std::vector<TextureShaderInfo> &GetAllTextureShaderInfo() {
 }
 
 void FixPostShaderOrder(std::vector<std::string> *names) {
-	// Temporal effects are allowed to contain several passes. The raw-frame
-	// history is owned by PresentationCommon and is never overwritten by an
-	// intermediate effect output, so every pass in a temporal chain can safely
-	// read the same previous unprocessed game frame.
-	//
-	// Move complete temporal effect chains to the end while preserving the
-	// relative order in which the user selected them.
-	std::vector<std::string> temporalChains;
+	// The presentation path owns a single raw-frame history ring. Keep only
+	// one temporal effect in the chain and run it last; spatial effects remain
+	// freely chainable before it. This avoids multiple passes racing to own the
+	// same history while independent screen-space filters can still be selected.
+	std::string previousFrameShader;
 	for (auto iter = names->begin(); iter != names->end();) {
-		const std::vector<const ShaderInfo *> chain = GetPostShaderChain(*iter);
-		const bool needsHistory = std::any_of(chain.begin(), chain.end(),
-			[](const ShaderInfo *info) { return info && info->usePreviousFrame; });
-		if (needsHistory) {
-			temporalChains.push_back(*iter);
+		const ShaderInfo *info = GetPostShaderInfo(*iter);
+		if (info && info->usePreviousFrame) {
+			previousFrameShader = *iter;
 			iter = names->erase(iter);
 		} else {
 			++iter;
 		}
 	}
-	names->insert(names->end(), temporalChains.begin(), temporalChains.end());
+	if (!previousFrameShader.empty()) {
+		names->push_back(previousFrameShader);
+	}
 }
