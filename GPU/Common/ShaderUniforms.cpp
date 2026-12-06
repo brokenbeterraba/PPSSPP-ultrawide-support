@@ -37,7 +37,12 @@ static void GetExtendedViewExpansion(float *horizontal, float *vertical) {
 	constexpr float pspAspect = 480.0f / 272.0f;
 	float outputAspect = pspAspect * layout.fDisplayAspectRatio;
 	if (layout.bAutoAspectRatio && g_display.pixel_xres > 0 && g_display.pixel_yres > 0) {
-		outputAspect = (float)g_display.pixel_xres / (float)g_display.pixel_yres;
+		// Android can report the panel's native (portrait) dimensions even
+		// after the surface has rotated to landscape. Extended View is based
+		// on the active landscape output, so normalize the dimensions here.
+		const int displayWidth = std::max(g_display.pixel_xres, g_display.pixel_yres);
+		const int displayHeight = std::min(g_display.pixel_xres, g_display.pixel_yres);
+		outputAspect = (float)displayWidth / (float)displayHeight;
 	}
 	if (outputAspect > pspAspect) {
 		*horizontal = outputAspect / pspAspect;
