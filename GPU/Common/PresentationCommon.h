@@ -37,9 +37,6 @@ struct PostShaderUniforms {
 	float setting[4];
 	float video; float pad[3];
 	float vr;
-	// Zero until the first unprocessed game frame has been copied into temporal history.
-	float historyValid;
-	float historyPad[3];
 	// Used on Direct3D9.
 	float gl_HalfPixel[4];
 };
