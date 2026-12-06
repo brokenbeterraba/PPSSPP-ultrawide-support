@@ -36,6 +36,7 @@
 #include "Common/GPU/OpenGL/GLRenderManager.h"
 #include "Common/System/Display.h"
 #include "Common/System/OSD.h"
+#include "Common/VR/PPSSPPVR.h"
 
 #include "Common/Log.h"
 #include "Common/File/FileUtil.h"
@@ -306,6 +307,7 @@ void LinkedShader::UpdateUniforms(const ShaderID &vsid, const ShaderLanguageDesc
 	if (dirty & DIRTY_PROJMATRIX) {
 		Matrix4x4 matrix;
 		memcpy(&matrix, gstate.projMatrix, 16 * sizeof(float));
+		ApplyExtendedViewProjection(matrix.m);
 		render_->SetUniformM4x4(&u_proj, matrix.m);
 	}
 	if (dirty & DIRTY_FRAMEBUFFER_DIM) {
@@ -607,6 +609,15 @@ Shader *ShaderManagerGLES::ApplyVertexShader(bool useHWTransform, u32 vertexType
 LinkedShader *ShaderManagerGLES::ApplyFragmentShader(VShaderID VSID, Shader *vs, const ComputedPipelineState &pipelineState, ClipInfoFlags clipInfoFlags, bool pixelMapped) {
 	DirtyDepalForDraw(pixelMapped);
 	uint64_t dirty = gstate_c.GetDirtyUniforms();
+	// The GL uniform path is per linked program. Unlike Vulkan's shared UBO,
+	// it must explicitly refresh the projection while Extended View is active
+	// (and once after it is disabled) so the game matrix is restored.
+	static bool extendedViewWasActive = false;
+	const bool extendedViewActive = g_Config.bEnableExtendedView && !IsVREnabled();
+	if (extendedViewActive || extendedViewWasActive) {
+		dirty |= DIRTY_PROJMATRIX | DIRTY_VIEWMATRIX;
+	}
+	extendedViewWasActive = extendedViewActive;
 	if (dirty) {
 		if (lastShader_)
 			lastShader_->dirtyUniforms |= dirty;
