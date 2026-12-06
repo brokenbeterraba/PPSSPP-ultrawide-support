@@ -27,7 +27,7 @@ static bool IsPerspectiveProjection(const float *projection) {
 static void GetExtendedViewExpansion(float *horizontal, float *vertical) {
 	*horizontal = 1.0f;
 	*vertical = 1.0f;
-	if (!g_Config.bEnableExtendedView || GetGPUBackend() != GPUBackend::VULKAN || IsVREnabled()) {
+	if (!g_Config.bEnableExtendedView || IsVREnabled()) {
 		return;
 	}
 	const DisplayLayoutConfig &layout = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());
@@ -46,6 +46,22 @@ static void GetExtendedViewExpansion(float *horizontal, float *vertical) {
 	}
 	const float extraExpansion = std::clamp(g_Config.fExtendedViewScale, 100.0f, 200.0f) / 100.0f;
 	*horizontal *= extraExpansion;
+}
+
+void ApplyExtendedViewProjection(float projection[16]) {
+	if (!IsPerspectiveProjection(projection)) {
+		return;
+	}
+
+	float horizontalExpansion = 1.0f;
+	float verticalExpansion = 1.0f;
+	GetExtendedViewExpansion(&horizontalExpansion, &verticalExpansion);
+	if (horizontalExpansion > 1.0001f) {
+		projection[0] /= horizontalExpansion;
+	}
+	if (verticalExpansion > 1.0001f) {
+		projection[5] /= verticalExpansion;
+	}
 }
 
 void UpdateRotation(float rotMatrix[4], bool useBufferedRendering) {
@@ -133,17 +149,7 @@ void BaseUpdateUniforms(UB_VS_FS_Base *ub, uint64_t dirtyUniforms, bool useBuffe
 
 	if (dirtyUniforms & DIRTY_PROJMATRIX) {
 		CopyMatrix4x4(ub->proj, gstate.projMatrix);
-		if (IsPerspectiveProjection(gstate.projMatrix)) {
-			float horizontalExpansion = 1.0f;
-			float verticalExpansion = 1.0f;
-			GetExtendedViewExpansion(&horizontalExpansion, &verticalExpansion);
-			if (horizontalExpansion > 1.0001f) {
-				ub->proj[0] /= horizontalExpansion;
-			}
-			if (verticalExpansion > 1.0001f) {
-				ub->proj[5] /= verticalExpansion;
-			}
-		}
+		ApplyExtendedViewProjection(ub->proj);
 		ub->rotation = useBufferedRendering ? 0 : (float)g_display.rotation;
 	}
 
@@ -184,7 +190,7 @@ void BaseUpdateUniforms(UB_VS_FS_Base *ub, uint64_t dirtyUniforms, bool useBuffe
 		ConvertMatrix4x3To3x4Transposed(ub->world, gstate.worldMatrix);
 	}
 	if (dirtyUniforms & DIRTY_VIEWMATRIX) {
-		if (g_Config.bEnableExtendedView && g_Config.bTouchFreeCamera && GetGPUBackend() == GPUBackend::VULKAN && !IsVREnabled() &&
+		if (g_Config.bEnableExtendedView && g_Config.bTouchFreeCamera && !IsVREnabled() &&
 			IsPerspectiveProjection(gstate.projMatrix) &&
 			(fabsf(g_Config.fTouchCameraYaw) > 0.001f || fabsf(g_Config.fTouchCameraPitch) > 0.001f || fabsf(g_Config.fTouchCameraForward) > 0.001f)) {
 			float viewData[16];
