@@ -35,6 +35,7 @@
 #include "GPU/Common/FramebufferManagerCommon.h"
 #include "GPU/Common/TextureCacheCommon.h"
 #include "GPU/Common/SoftwareTransformCommon.h"
+#include "GPU/Common/ShaderUniforms.h"
 #include "GPU/Debugger/Debugger.h"
 #include "GPU/Debugger/Record.h"
 #include "GPU/Debugger/Stepping.h"
@@ -2950,7 +2951,10 @@ void GPUCommon::UpdateMatrixProducts() {
 	// Compute any dirty product matrices.
 	if (gstate_c.IsDirty(DIRTY_VIEW_PROJ_MATRIX)) {
 		Mat4x3F32 view(gstate.viewMatrix);
-		Mat4F32 proj(gstate.projMatrix);
+		float adjustedProjection[16];
+		memcpy(adjustedProjection, gstate.projMatrix, sizeof(adjustedProjection));
+		ApplyExtendedViewProjection(adjustedProjection);
+		Mat4F32 proj(adjustedProjection);
 		Mul4x3By4x4(view, proj).Store(gstate_c.viewproj);
 	}
 
