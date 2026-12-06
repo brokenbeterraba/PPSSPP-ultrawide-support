@@ -359,7 +359,6 @@ bool PresentationCommon::UpdatePostShader(const DisplayLayoutConfig &config) {
 	}
 
 	bool usePreviousFrame = false;
-	bool usePreviousAtOutputResolution = false;
 	for (size_t i = 0; i < shaderInfo.size(); ++i) {
 		const ShaderInfo *next = i + 1 < shaderInfo.size() ? shaderInfo[i + 1] : nullptr;
 		Draw::Pipeline *postPipeline = nullptr;
@@ -372,14 +371,17 @@ bool PresentationCommon::UpdatePostShader(const DisplayLayoutConfig &config) {
 		postShaderInfo_.push_back(*shaderInfo[i]);
 		if (shaderInfo[i]->usePreviousFrame) {
 			usePreviousFrame = true;
-			usePreviousAtOutputResolution = shaderInfo[i]->outputResolution;
 		}
 	}
 
 	if (usePreviousFrame) {
-		const OutputParams output = GetOutput();
-		int w = usePreviousAtOutputResolution ? output.pixelWidth : renderWidth_;
-		int h = usePreviousAtOutputResolution ? output.pixelHeight : renderHeight_;
+		// Match history to the actual framebuffer feeding the temporal pass.
+		// This also handles a preceding output-resolution upscaler correctly.
+		int w = renderWidth_;
+		int h = renderHeight_;
+		if (!postShaderFramebuffers_.empty()) {
+			draw_->GetFramebufferDimensions(postShaderFramebuffers_.back(), &w, &h);
+		}
 
 		_dbg_assert_(w > 0 && h > 0);
 
