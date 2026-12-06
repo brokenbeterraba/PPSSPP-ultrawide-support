@@ -236,6 +236,7 @@ protected:
 	ShaderInfo *stereoShaderInfo_ = nullptr;
 
 	int previousIndex_ = 0;
+	bool temporalHistoryValid_ = false;
 	PostShaderUniforms previousUniforms_{};
 
 	Draw::Texture *srcTexture_ = nullptr;

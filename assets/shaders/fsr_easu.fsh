@@ -21,13 +21,17 @@
 // SOFTWARE.
 
 #ifdef GL_ES
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 precision mediump int;
 #endif
 
 uniform sampler2D sampler0;
 uniform vec2 u_texelDelta;   // = 1 / textureSize
-uniform vec2 u_pixelDelta;   // not used
+uniform vec2 u_pixelDelta;   // = 1 / destination viewport size
 
 varying vec2 v_texcoord0;
 
@@ -167,8 +171,8 @@ vec3 FsrEasuF(vec2 ip, vec4 con0, vec4 con1, vec4 con2, vec4 con3)
 
 // ---------- entry point ----------
 void main() {
-    vec2 texSize   = vec2(1.0) / u_texelDelta;  // texture resolution
-    vec2 outSize   = vec2(1.0) / u_texelDelta;  // if canvas == texture, same
+    vec2 texSize   = vec2(1.0) / u_texelDelta;  // actual source texture resolution
+    vec2 outSize   = vec2(1.0) / u_pixelDelta;  // actual destination viewport resolution
 
     vec4 con0, con1, con2, con3;
     FsrEasuCon(con0, con1, con2, con3,

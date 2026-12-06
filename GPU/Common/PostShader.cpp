@@ -181,6 +181,7 @@ void LoadPostShaderInfo(Draw::DrawContext *draw, const std::vector<Path> &direct
 					}
 					section.Get("60fps", &info.requires60fps);
 					section.Get("UsePreviousFrame", &info.usePreviousFrame);
+					section.Get("UseDepthBuffer", &info.useDepthBuffer);
 
 					if (info.parent == "Off")
 						info.parent.clear();
@@ -383,23 +384,31 @@ const std::vector<TextureShaderInfo> &GetAllTextureShaderInfo() {
 }
 
 void FixPostShaderOrder(std::vector<std::string> *names) {
-	// There's one rule only that we enforce - only one shader can use UsePreviousFrame,
-	// and it has to be the last one. So we simply remove any we find from the list,
-	// and then append it to the end if there is one.
-	std::string prevFrameShader;
-	for (auto iter = names->begin(); iter != names->end(); ) {
+	// Depth-dependent passes run before spatial upscalers so their color and
+	// depth inputs share the original game-render resolution.
+	// The presentation path owns one raw-frame history ring, so only one
+	// temporal effect is allowed and it always runs last.
+	std::vector<std::string> depthShaders;
+	std::vector<std::string> spatialShaders;
+	std::string previousFrameShader;
+
+	for (auto iter = names->begin(); iter != names->end();) {
 		const ShaderInfo *info = GetPostShaderInfo(*iter);
-		if (info) {
-			if (info->usePreviousFrame) {
-				prevFrameShader = *iter;
-				iter = names->erase(iter++);
-				continue;
-			}
+		if (info && info->usePreviousFrame) {
+			previousFrameShader = *iter;
+			iter = names->erase(iter);
+		} else if (info && info->useDepthBuffer) {
+			depthShaders.push_back(*iter);
+			iter = names->erase(iter);
+		} else {
+			spatialShaders.push_back(*iter);
+			iter = names->erase(iter);
 		}
-		++iter;
 	}
 
-	if (!prevFrameShader.empty()) {
-		names->push_back(prevFrameShader);
+	names->insert(names->end(), depthShaders.begin(), depthShaders.end());
+	names->insert(names->end(), spatialShaders.begin(), spatialShaders.end());
+	if (!previousFrameShader.empty()) {
+		names->push_back(previousFrameShader);
 	}
 }

@@ -120,6 +120,9 @@ R"(  mat4 u_proj_lens;
 )";
 
 // useBufferedRendering is only used to determine the rotation uniform.
+// Applies the configured horizontal/vertical view expansion to a copy of the PSP projection matrix.
+void ApplyExtendedViewProjection(float projection[16]);
+
 void BaseUpdateUniforms(UB_VS_FS_Base *ub, uint64_t dirtyUniforms, bool useBufferedRendering, bool pixelMapped);
 void LightUpdateUniforms(UB_VS_Lights *ub, uint64_t dirtyUniforms);
 // Call for every draw after BaseUpdateUniforms: the HUD guess depends on state that dirties nothing.

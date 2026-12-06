@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - postfx-engine-optical-flow-20261206
 
   workflow_dispatch:
     inputs:
@@ -82,6 +83,15 @@ jobs:
           echo "Tag oficial: $TAG"
           echo "Commits desde a tag: $COUNT"
           echo "versionCode previsto: $CODE"
+
+      - name: Validate post-processing shaders (OpenGL ES + Vulkan)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools
+          # Compile every selectable screen-space effect for both shader backends.
+          python3 tools/validate_postfx_shaders.py
 
       - name: Setup JDK
         uses: actions/setup-java@v6.3.0
