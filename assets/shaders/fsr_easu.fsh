@@ -21,13 +21,17 @@
 // SOFTWARE.
 
 #ifdef GL_ES
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 precision mediump int;
 #endif
 
 uniform sampler2D sampler0;
 uniform vec2 u_texelDelta;   // = 1 / textureSize
-uniform vec2 u_pixelDelta;   // not used
+uniform vec2 u_pixelDelta;   // = 1 / destination viewport size
 
 varying vec2 v_texcoord0;
 
