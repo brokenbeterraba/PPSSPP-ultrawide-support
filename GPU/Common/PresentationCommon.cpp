@@ -949,17 +949,19 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 			BindSource(0, false);
 		}
 		BindSource(1, false);
+		Draw::SamplerState *sampler2 = nullptr;
 		if (shaderInfo->usePreviousFrame) {
 			draw_->BindFramebufferAsTexture(previousFramebuffer, 2, Draw::Aspect::COLOR_BIT, 0);
+			sampler2 = samplerLinear_;
 		} else if (shaderInfo->useDepthBuffer) {
 			if (srcFramebuffer_ && srcFramebuffer_->HasDepthStencil() && draw_->GetDeviceCaps().textureDepthSupported) {
 				draw_->BindFramebufferAsTexture(srcFramebuffer_, 2, Draw::Aspect::DEPTH_BIT, 0);
-				draw_->BindSamplerStates(2, 1, &samplerNearest_);
+				sampler2 = samplerNearest_;
 			} else {
 				// Bind a harmless color texture when this game/backend has no
 				// sampleable depth; the shader selects its color-only fallback.
 				BindSource(2, false);
-				draw_->BindSamplerStates(2, 1, &samplerLinear_);
+				sampler2 = samplerLinear_;
 			}
 		}
 
@@ -978,8 +980,8 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		Draw::SamplerState *sampler = useNearest || shaderInfo->isUpscalingFilter ? samplerNearest_ : samplerLinear_;
 		draw_->BindSamplerStates(0, 1, &sampler);
 		draw_->BindSamplerStates(1, 1, &sampler);
-		if (shaderInfo->usePreviousFrame)
-			draw_->BindSamplerStates(2, 1, &sampler);
+		if (sampler2)
+			draw_->BindSamplerStates(2, 1, &sampler2);
 
 		draw_->BindVertexBuffer(vdata_, vertsOffset);
 		draw_->Draw(4, 0);
