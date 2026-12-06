@@ -181,6 +181,7 @@ void LoadPostShaderInfo(Draw::DrawContext *draw, const std::vector<Path> &direct
 					}
 					section.Get("60fps", &info.requires60fps);
 					section.Get("UsePreviousFrame", &info.usePreviousFrame);
+					section.Get("UseDepthBuffer", &info.useDepthBuffer);
 
 					if (info.parent == "Off")
 						info.parent.clear();
@@ -383,20 +384,30 @@ const std::vector<TextureShaderInfo> &GetAllTextureShaderInfo() {
 }
 
 void FixPostShaderOrder(std::vector<std::string> *names) {
-	// The presentation path owns a single raw-frame history ring. Keep only
-	// one temporal effect in the chain and run it last; spatial effects remain
-	// freely chainable before it. This avoids multiple passes racing to own the
-	// same history while independent screen-space filters can still be selected.
+	// Depth-dependent passes run before spatial upscalers so their color and
+	// depth inputs share the original game-render resolution.
+	// The presentation path owns one raw-frame history ring, so only one
+	// temporal effect is allowed and it always runs last.
+	std::vector<std::string> depthShaders;
+	std::vector<std::string> spatialShaders;
 	std::string previousFrameShader;
+
 	for (auto iter = names->begin(); iter != names->end();) {
 		const ShaderInfo *info = GetPostShaderInfo(*iter);
 		if (info && info->usePreviousFrame) {
 			previousFrameShader = *iter;
 			iter = names->erase(iter);
+		} else if (info && info->useDepthBuffer) {
+			depthShaders.push_back(*iter);
+			iter = names->erase(iter);
 		} else {
-			++iter;
+			spatialShaders.push_back(*iter);
+			iter = names->erase(iter);
 		}
 	}
+
+	names->insert(names->end(), depthShaders.begin(), depthShaders.end());
+	names->insert(names->end(), spatialShaders.begin(), spatialShaders.end());
 	if (!previousFrameShader.empty()) {
 		names->push_back(previousFrameShader);
 	}
