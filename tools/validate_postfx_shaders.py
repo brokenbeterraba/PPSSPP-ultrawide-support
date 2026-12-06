@@ -60,7 +60,7 @@ def convert_to_vulkan(source: str, stage: str) -> str:
 
     for line in source.splitlines():
         if line.startswith("uniform sampler2D"):
-            match = re.search(r"uniform\\s+sampler2D\\s+(sampler(\\d+))\\s*;", line)
+            match = re.search(r"uniform\s+sampler2D\s+(sampler(\d+))\s*;", line)
             if not match:
                 fail(f"unsupported sampler declaration: {line}")
             binding = int(match.group(2)) + 1
@@ -73,7 +73,7 @@ def convert_to_vulkan(source: str, stage: str) -> str:
         elif line.startswith("attribute vec2 a_texcoord0;") and stage == "vert":
             line = "layout(location = 3) in vec2 a_texcoord0;"
         else:
-            varying = re.match(r"varying\\s+vec(\\d)\\s+(v_texcoord\\d);", line)
+            varying = re.match(r"varying\s+vec(\d)\s+(v_texcoord\d);", line)
             if varying:
                 direction = "in" if stage == "frag" else "out"
                 line = f"layout(location = {varying.group(2)[-1]}) {direction} vec{varying.group(1)} {varying.group(2)};"
