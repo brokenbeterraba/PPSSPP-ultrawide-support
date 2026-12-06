@@ -454,7 +454,10 @@ bool PresentationCommon::BuildPostShader(const DisplayLayoutConfig &config, cons
 		return false;
 	}
 
-	if (!shaderInfo->outputResolution || next) {
+	// Temporal shaders must render to a dedicated output framebuffer even
+	// when they target the final display resolution. The history ring is now
+	// reserved for raw source frames and cannot double as the effect output.
+	if (!shaderInfo->outputResolution || next || shaderInfo->usePreviousFrame) {
 		int nextWidth = renderWidth_;
 		int nextHeight = renderHeight_;
 
