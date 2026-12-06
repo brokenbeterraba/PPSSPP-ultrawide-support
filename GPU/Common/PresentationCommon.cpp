@@ -314,6 +314,9 @@ void PresentationCommon::CalculatePostShaderUniforms(int bufferWidth, int buffer
 	// uniform layout remains identical for OpenGL and Vulkan backends.
 	if (shaderInfo->section == "TAAImageOnly") {
 		uniforms->setting[3] = temporalHistoryValid_ ? 1.0f : 0.0f;
+	} else if (shaderInfo->useDepthBuffer) {
+		uniforms->setting[3] = shaderInfo->useDepthBuffer && srcFramebuffer_ &&
+			srcFramebuffer_->HasDepthStencil() && draw_->GetDeviceCaps().textureDepthSupported ? 1.0f : 0.0f;
 	}
 }
 
@@ -946,8 +949,19 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 			BindSource(0, false);
 		}
 		BindSource(1, false);
-		if (shaderInfo->usePreviousFrame)
+		if (shaderInfo->usePreviousFrame) {
 			draw_->BindFramebufferAsTexture(previousFramebuffer, 2, Draw::Aspect::COLOR_BIT, 0);
+		} else if (shaderInfo->useDepthBuffer) {
+			if (srcFramebuffer_ && srcFramebuffer_->HasDepthStencil() && draw_->GetDeviceCaps().textureDepthSupported) {
+				draw_->BindFramebufferAsTexture(srcFramebuffer_, 2, Draw::Aspect::DEPTH_BIT, 0);
+				draw_->BindSamplerStates(2, 1, &samplerNearest_);
+			} else {
+				// Bind a harmless color texture when this game/backend has no
+				// sampleable depth; the shader selects its color-only fallback.
+				BindSource(2, false);
+				draw_->BindSamplerStates(2, 1, &samplerLinear_);
+			}
+		}
 
 		int nextWidth, nextHeight;
 		draw_->GetFramebufferDimensions(postShaderFramebuffer, &nextWidth, &nextHeight);
