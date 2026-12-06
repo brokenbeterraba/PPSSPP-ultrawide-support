@@ -21,6 +21,8 @@
 
 #include <cstddef>
 
+#include "Common/VR/PPSSPPVR.h"
+#include "Core/Config.h"
 #include "Common/LogReporting.h"
 #include "Common/Profiler/Profiler.h"
 #include "Common/GPU/thin3d.h"
