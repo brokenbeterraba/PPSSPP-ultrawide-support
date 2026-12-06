@@ -8,7 +8,7 @@ precision mediump int;
 #endif
 
 uniform sampler2D sampler0;
-uniform vec2 u_texelDelta;
+uniform vec2 u_pixelDelta;  // Destination pixel size, so radius is stable at every input scale.
 uniform vec4 u_setting;
 varying vec2 v_texcoord0;
 
@@ -25,7 +25,7 @@ void main() {
     return;
   }
 
-  vec2 direction = vec2(cos(angle), sin(angle)) * u_texelDelta * radiusPixels;
+  vec2 direction = vec2(cos(angle), sin(angle)) * u_pixelDelta * radiusPixels;
   vec3 sum = center * 4.0;
   float totalWeight = 4.0;
 
