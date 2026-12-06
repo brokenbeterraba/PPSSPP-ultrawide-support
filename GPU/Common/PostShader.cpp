@@ -383,23 +383,24 @@ const std::vector<TextureShaderInfo> &GetAllTextureShaderInfo() {
 }
 
 void FixPostShaderOrder(std::vector<std::string> *names) {
-	// There's one rule only that we enforce - only one shader can use UsePreviousFrame,
-	// and it has to be the last one. So we simply remove any we find from the list,
-	// and then append it to the end if there is one.
-	std::string prevFrameShader;
-	for (auto iter = names->begin(); iter != names->end(); ) {
-		const ShaderInfo *info = GetPostShaderInfo(*iter);
-		if (info) {
-			if (info->usePreviousFrame) {
-				prevFrameShader = *iter;
-				iter = names->erase(iter++);
-				continue;
-			}
+	// Temporal effects are allowed to contain several passes. The raw-frame
+	// history is owned by PresentationCommon and is never overwritten by an
+	// intermediate effect output, so every pass in a temporal chain can safely
+	// read the same previous unprocessed game frame.
+	//
+	// Move complete temporal effect chains to the end while preserving the
+	// relative order in which the user selected them.
+	std::vector<std::string> temporalChains;
+	for (auto iter = names->begin(); iter != names->end();) {
+		const std::vector<const ShaderInfo *> chain = GetPostShaderChain(*iter);
+		const bool needsHistory = std::any_of(chain.begin(), chain.end(),
+			[](const ShaderInfo *info) { return info && info->usePreviousFrame; });
+		if (needsHistory) {
+			temporalChains.push_back(*iter);
+			iter = names->erase(iter);
+		} else {
+			++iter;
 		}
-		++iter;
 	}
-
-	if (!prevFrameShader.empty()) {
-		names->push_back(prevFrameShader);
-	}
+	names->insert(names->end(), temporalChains.begin(), temporalChains.end());
 }
