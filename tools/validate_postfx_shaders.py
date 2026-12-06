@@ -60,7 +60,9 @@ def convert_to_vulkan(source: str, stage: str) -> str:
 
     for line in source.splitlines():
         if line.startswith("uniform sampler2D"):
-            match = re.search(r"uniform\s+sampler2D\s+(sampler(\d+))\s*;", line)
+            # Match PPSSPP's sscanf("uniform sampler2D sampler%d"): FSR-RCAS
+            # also has a Direct3D-only register(s0) declaration.
+            match = re.search(r"uniform\s+sampler2D\s+(sampler(\d+))", line)
             if not match:
                 fail(f"unsupported sampler declaration: {line}")
             binding = int(match.group(2)) + 1
