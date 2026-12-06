@@ -47,12 +47,15 @@ void main() {
     }
 
     vec3 range = neighborhoodMax - neighborhoodMin;
+    float rejection = clamp(u_setting.z, 0.01, 0.5);
+    float clipExpansion = clamp(rejection * 0.5, 0.005, 0.25);
     vec3 clippedHistory = clamp(history,
-      neighborhoodMin - range * 0.04 - vec3(0.002),
-      neighborhoodMax + range * 0.04 + vec3(0.002));
+      neighborhoodMin - range * clipExpansion - vec3(0.002),
+      neighborhoodMax + range * clipExpansion + vec3(0.002));
     float difference = abs(Luma(current) - Luma(clippedHistory));
-    float colorConfidence = 1.0 - smoothstep(0.08, 0.24, difference);
-    float historyWeight = 0.84 * mix(0.35, 1.0, confidence) * colorConfidence * inside;
+    float colorConfidence = 1.0 - smoothstep(rejection, rejection * 3.0 + 0.001, difference);
+    float historyWeight = clamp(u_setting.x, 0.0, 0.95) *
+                          mix(0.35, 1.0, confidence) * colorConfidence * inside;
     reconstructed = mix(current, clippedHistory, historyWeight);
   }
 
