@@ -81,7 +81,7 @@ vec3 SampleCatmullRom(vec2 uv) {
 }
 
 vec3 ApplySpatialEdgeAA(vec2 uv, vec3 current) {
-  vec2 px = u_pixelDelta;
+  vec2 px = u_texelDelta;
   vec3 north = texture2D(sampler0, clamp(uv + vec2(0.0, -px.y), vec2(0.001), vec2(0.999))).rgb;
   vec3 south = texture2D(sampler0, clamp(uv + vec2(0.0,  px.y), vec2(0.001), vec2(0.999))).rgb;
   vec3 west = texture2D(sampler0, clamp(uv + vec2(-px.x, 0.0), vec2(0.001), vec2(0.999))).rgb;
@@ -124,7 +124,7 @@ void main() {
   vec3 neighborhoodMax = neighborhoodMin;
   for (int y = -1; y <= 1; ++y) {
     for (int x = -1; x <= 1; ++x) {
-      vec2 offset = vec2(float(x), float(y)) * u_pixelDelta;
+      vec2 offset = vec2(float(x), float(y)) * u_texelDelta;
       vec3 sampleColor = RGBToYCoCg(texture2D(sampler0,
         clamp(uv + offset, vec2(0.001), vec2(0.999))).rgb);
       neighborhoodMin = min(neighborhoodMin, sampleColor);
