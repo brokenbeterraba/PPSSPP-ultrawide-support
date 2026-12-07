@@ -72,6 +72,16 @@ float DepthOcclusionAt(vec2 uv, float centerDepth, float radius) {
   return clamp(occlusion * 0.25 * foreground, 0.0, 1.0);
 }
 
+void AccumulateBilateralNeighbor(vec2 uv, vec2 offset, float centerDepth, float radius,
+  inout float totalAO, inout float totalWeight) {
+  vec2 neighborUV = ClampUV(uv + offset);
+  float neighborDepth = texture2D(sampler2, neighborUV).r;
+  float depthWeight = exp(-abs(neighborDepth - centerDepth) * 90.0);
+  float neighborAO = DepthOcclusionAt(neighborUV, neighborDepth, radius);
+  totalAO += neighborAO * depthWeight;
+  totalWeight += depthWeight;
+}
+
 float BilateralDepthOcclusion(vec2 uv, float centerDepth, float radius) {
   float centerAO = DepthOcclusionAt(uv, centerDepth, radius);
   float blurRadius = clamp(radius * 0.14, 0.5, 1.5);
@@ -81,22 +91,10 @@ float BilateralDepthOcclusion(vec2 uv, float centerDepth, float radius) {
   // similar. This gives a small soft edge without washing shadows across walls.
   float totalAO = centerAO * 2.0;
   float totalWeight = 2.0;
-
-  vec2 offsets[4];
-  offsets[0] = vec2( blurStep.x, 0.0);
-  offsets[1] = vec2(-blurStep.x, 0.0);
-  offsets[2] = vec2(0.0,  blurStep.y);
-  offsets[3] = vec2(0.0, -blurStep.y);
-
-  for (int i = 0; i < 4; ++i) {
-    vec2 neighborUV = ClampUV(uv + offsets[i]);
-    float neighborDepth = texture2D(sampler2, neighborUV).r;
-    float depthWeight = exp(-abs(neighborDepth - centerDepth) * 90.0);
-    float neighborAO = DepthOcclusionAt(neighborUV, neighborDepth, radius);
-    totalAO += neighborAO * depthWeight;
-    totalWeight += depthWeight;
-  }
-
+  AccumulateBilateralNeighbor(uv, vec2( blurStep.x, 0.0), centerDepth, radius, totalAO, totalWeight);
+  AccumulateBilateralNeighbor(uv, vec2(-blurStep.x, 0.0), centerDepth, radius, totalAO, totalWeight);
+  AccumulateBilateralNeighbor(uv, vec2(0.0,  blurStep.y), centerDepth, radius, totalAO, totalWeight);
+  AccumulateBilateralNeighbor(uv, vec2(0.0, -blurStep.y), centerDepth, radius, totalAO, totalWeight);
   return clamp(totalAO / max(totalWeight, 0.0001), 0.0, 1.0);
 }
 
