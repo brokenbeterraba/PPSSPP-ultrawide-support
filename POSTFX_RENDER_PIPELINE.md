@@ -40,3 +40,8 @@ The CI now runs glslangValidator against the six selectable screen-space filters
 - Bicubic, Spline36, and Sharp Bilinear are now tagged as upscaling filters so automatic internal resolution is native when they are selected.
 - Motion blur shutter range is now 0-6, radius up to 128 output pixels, and sample count up to 16. High values are experimental and can cause visible streaking or a significant GPU cost.
 - A one-time Android log snapshot records source/output dimensions, the available game depth attachment, and the selected pass metadata. This helps separate missing depth/input data from shader quality problems.
+
+
+## Motion blur compatibility rollback
+
+The experimental Lucas-Kanade flow estimator is removed from the active MotionBlurScreen shader after device testing reported no visible effect. The previous frame-difference mask plus directional multi-tap blur is restored because it was already confirmed to produce a visible effect on the user's device. The three controls retain that implementation's original meanings: radius in output pixels, global blur angle in degrees, and blend strength. Test-oriented ranges are expanded to radius 0-256 (default 48) and strength 0-8 (default 2). This is a global directional approximation gated by frame differences, not per-object motion vectors; high values can blur moving regions aggressively and may create trails.
