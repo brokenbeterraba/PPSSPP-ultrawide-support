@@ -375,8 +375,17 @@ bool PresentationCommon::UpdatePostShader(const DisplayLayoutConfig &config) {
 
 	bool useRawFrameHistory = false;
 	bool useTAAHistory = false;
+	int rawHistoryWidth = srcWidth_ > 0 ? srcWidth_ : renderWidth_;
+	int rawHistoryHeight = srcHeight_ > 0 ? srcHeight_ : renderHeight_;
 	for (size_t i = 0; i < shaderInfo.size(); ++i) {
 		const ShaderInfo *next = i + 1 < shaderInfo.size() ? shaderInfo[i + 1] : nullptr;
+		// Record the actual input size before BuildPostShader appends this pass's
+		// output FBO. Motion Blur history must match sampler0's pre-pass image.
+		int passInputWidth = srcWidth_ > 0 ? srcWidth_ : renderWidth_;
+		int passInputHeight = srcHeight_ > 0 ? srcHeight_ : renderHeight_;
+		if (!postShaderFramebuffers_.empty())
+			draw_->GetFramebufferDimensions(postShaderFramebuffers_.back(), &passInputWidth, &passInputHeight);
+
 		Draw::Pipeline *postPipeline = nullptr;
 		if (!BuildPostShader(config, shaderInfo[i], next, &postPipeline)) {
 			DestroyPostShader();
@@ -386,35 +395,39 @@ bool PresentationCommon::UpdatePostShader(const DisplayLayoutConfig &config) {
 		postShaderPipelines_.push_back(postPipeline);
 		postShaderInfo_.push_back(*shaderInfo[i]);
 		if (shaderInfo[i]->usePreviousFrame) {
-			if (shaderInfo[i]->section == "TAAImageOnly")
+			if (shaderInfo[i]->section == "TAAImageOnly") {
 				useTAAHistory = true;
-			else
+			} else {
 				useRawFrameHistory = true;
+				rawHistoryWidth = passInputWidth;
+				rawHistoryHeight = passInputHeight;
+			}
 		}
 	}
 
 	if (useRawFrameHistory || useTAAHistory) {
-		int w = renderWidth_;
-		int h = renderHeight_;
+		int taaHistoryWidth = renderWidth_;
+		int taaHistoryHeight = renderHeight_;
 		if (!postShaderFramebuffers_.empty())
-			draw_->GetFramebufferDimensions(postShaderFramebuffers_.back(), &w, &h);
+			draw_->GetFramebufferDimensions(postShaderFramebuffers_.back(), &taaHistoryWidth, &taaHistoryHeight);
 
-		_dbg_assert_(w > 0 && h > 0);
+		_dbg_assert_(rawHistoryWidth > 0 && rawHistoryHeight > 0);
+		_dbg_assert_(taaHistoryWidth > 0 && taaHistoryHeight > 0);
 		static constexpr int FRAMES = 2;
 		previousIndex_ = 0;
 
-		auto createHistoryPair = [&](std::vector<Draw::Framebuffer *> &frames, const char *tag) {
+		auto createHistoryPair = [&](std::vector<Draw::Framebuffer *> &frames, int width, int height, const char *tag) {
 			frames.resize(FRAMES);
 			for (int i = 0; i < FRAMES; ++i) {
-				frames[i] = draw_->CreateFramebuffer({ w, h, 1, 1, 0, false, tag });
+				frames[i] = draw_->CreateFramebuffer({ width, height, 1, 1, 0, false, tag });
 				if (!frames[i])
 					return false;
 			}
 			return true;
 		};
 
-		if ((useRawFrameHistory && !createHistoryPair(previousFramebuffers_, "postfx_raw_history")) ||
-			(useTAAHistory && !createHistoryPair(taaHistoryFramebuffers_, "postfx_taa_history"))) {
+		if ((useRawFrameHistory && !createHistoryPair(previousFramebuffers_, rawHistoryWidth, rawHistoryHeight, "postfx_raw_history")) ||
+			(useTAAHistory && !createHistoryPair(taaHistoryFramebuffers_, taaHistoryWidth, taaHistoryHeight, "postfx_taa_history"))) {
 			DestroyPostShader();
 			return false;
 		}

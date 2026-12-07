@@ -18,7 +18,7 @@ TAA reconstructs the source image with a compact four-bilinear-fetch Catmull-Rom
 
 The active Motion Blur is the earlier frame-difference mask plus global directional eight-tap blur. The Lucas-Kanade experiment is not used. The existing controls retain their meanings: radius in output pixels, direction in degrees and strength. Slider limits are deliberately high for aggressive racing-game tests; extreme values can smear nearly the entire frame and increase GPU cost. The algorithm remains a global directional approximation, not per-object velocity blur.
 
-The raw history is captured from the image immediately before the Motion Blur pass. This keeps it consistent with the current image when TAA or another spatial effect is earlier in the chain.
+The raw history is captured from the image immediately before the Motion Blur pass and allocated at that input image's dimensions. TAA history is allocated separately at its resolved output dimensions. This keeps both previous-frame textures aligned with the corresponding current pass when TAA and Motion Blur are chained.
 
 ## Ambient Occlusion
 
