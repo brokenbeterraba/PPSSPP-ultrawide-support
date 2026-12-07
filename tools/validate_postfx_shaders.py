@@ -54,7 +54,7 @@ for shader_name, shader_file in FRAGMENTS.items():
     if not shader_path.is_file():
         fail(f"{shader_name}: shader file not found: {shader_file}")
     shader_source = shader_path.read_text(encoding="utf-8")
-    if shader_source.startswith("undefined") or "\\x00" in shader_source:
+    if shader_source.startswith("undefined") or chr(0) in shader_source:
         fail(f"{shader_name}: malformed shader source prefix or embedded NUL")
 
 def run(command: list[str]) -> None:
