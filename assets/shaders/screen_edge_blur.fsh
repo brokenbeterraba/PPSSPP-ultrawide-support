@@ -1,4 +1,4 @@
-undefined// Screen-edge focus blur with a smooth rectangular falloff.
+// Screen-edge focus blur with a smooth rectangular falloff.
 #ifdef GL_ES
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;

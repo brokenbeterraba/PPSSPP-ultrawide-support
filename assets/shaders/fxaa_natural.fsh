@@ -1,4 +1,4 @@
-undefined// Natural-looking edge AA for the presented game image.
+// Natural-looking edge AA for the presented game image.
 #ifdef GL_ES
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
