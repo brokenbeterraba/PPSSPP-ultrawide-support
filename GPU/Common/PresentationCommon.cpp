@@ -1038,13 +1038,13 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		draw_->BindPipeline(postShaderPipeline);
 		draw_->UpdateDynamicUniformBuffer(&uniforms, sizeof(uniforms));
 
-		// Temporal resolves need filtered source sampling when mapping a low-res
-		// frame to the output surface. PSP's ordinary nearest flag must not turn
-		// TAA/TAAU input into a blocky nearest-neighbor upscale.
-		// Upscaling classification controls render sizing, not source filtering.
-		// EASU/GSR/Bicubic need fractional samples; forcing NEAREST here destroys
-		// their reconstruction and makes low-resolution input look blocky.
-		Draw::SamplerState *sampler = (useNearest && !shaderInfo->isUpscalingFilter) ? samplerNearest_ : samplerLinear_;
+		// Output-resolution and temporal passes need fractional sampling even
+		// when the PSP display setting requests nearest for ordinary presentation.
+		// This includes Motion Blur, FXAA and screen-edge effects, not only shaders
+		// explicitly classified as upscalers.
+		const bool requiresLinearSampling = shaderInfo->isUpscalingFilter ||
+			shaderInfo->outputResolution || shaderInfo->usePreviousFrame;
+		Draw::SamplerState *sampler = (useNearest && !requiresLinearSampling) ? samplerNearest_ : samplerLinear_;
 		draw_->BindSamplerStates(0, 1, &sampler);
 		draw_->BindSamplerStates(1, 1, &sampler);
 		if (sampler2)
@@ -1378,9 +1378,9 @@ void PresentationCommon::CopyToOutput(const DisplayLayoutConfig &config) {
 
 	draw_->BindVertexBuffer(vdata_, 0);
 
-	const bool finalPostFXUpscaler = usePostShader && !postShaderInfo_.empty() &&
-		postShaderInfo_.back().isUpscalingFilter && postShaderInfo_.back().outputResolution;
-	Draw::SamplerState *sampler = (useNearest && !finalPostFXUpscaler) ? samplerNearest_ : samplerLinear_;
+	const bool finalPostFXAtOutputResolution = usePostShader && !postShaderInfo_.empty() &&
+		postShaderInfo_.back().outputResolution;
+	Draw::SamplerState *sampler = (useNearest && !finalPostFXAtOutputResolution) ? samplerNearest_ : samplerLinear_;
 	draw_->BindSamplerStates(0, 1, &sampler);
 	draw_->BindSamplerStates(1, 1, &sampler);
 
