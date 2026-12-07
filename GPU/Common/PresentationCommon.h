@@ -35,12 +35,14 @@ struct PostShaderUniforms {
 	float time[4];
 	float timeDelta[4];
 	float setting[4];
-	float video; float pad[3];
+	// Keep these packed as std140/HLSL scalar members: byte offsets 64, 68, 72.
+	float video;
 	float vr;
-	// Used on Direct3D9.
-	float gl_HalfPixel[4];
 	// Depth mode: 0=unavailable, 1=near at low depth, 2=near at high depth.
-	float depthMode; float depthModePad[3];
+	float depthMode;
+	float uniformBlockPad;
+	// Used on Direct3D9. Kept after the 80-byte Vulkan/D3D uniform block.
+	float gl_HalfPixel[4];
 };
 
 struct FRect {
