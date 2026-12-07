@@ -23,7 +23,7 @@ on:
           - LegacyOptimized
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -163,10 +163,37 @@ jobs:
           echo "===== APKs GERADOS ====="
           ls -lh ppsspp/
 
+          echo "===== VALIDANDO APKs E HASHES ====="
+          for APK in ppsspp/*.apk; do
+            unzip -tq "$APK"
+          done
+          sha256sum ppsspp/*.apk > ppsspp/SHA256SUMS.txt
+          cat ppsspp/SHA256SUMS.txt
+
+      - name: Publish direct APK download
+        if: github.event_name == 'push' && github.ref_name == 'postfx-upscale-ao-motion-controls-20261207'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="android-build-${GITHUB_RUN_NUMBER}"
+          TITLE="PPSSPP Android build #${GITHUB_RUN_NUMBER}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ppsspp/*.apk ppsspp/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" ppsspp/*.apk ppsspp/SHA256SUMS.txt \
+              --title "$TITLE" \
+              --notes "Android APK built from commit ${GITHUB_SHA}. APK integrity checked; SHA-256 hashes included." \
+              --prerelease
+          fi
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-build
-          path: ppsspp/*.apk
+          path: |
+            ppsspp/*.apk
+            ppsspp/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

@@ -93,13 +93,13 @@ void main() {
     return;
   }
 
-  // Neighborhood validation is measured in output pixels, because the
-  // reconstructed image and the history buffer both live at output resolution.
+  // sampler0 is still on the source grid, so the clipping neighborhood must
+  // advance by source texels even though the history buffer is output-sized.
   vec3 neighborhoodMin = RGBToYCoCg(current);
   vec3 neighborhoodMax = neighborhoodMin;
   for (int y = -1; y <= 1; ++y) {
     for (int x = -1; x <= 1; ++x) {
-      vec2 offset = vec2(float(x), float(y)) * u_pixelDelta;
+      vec2 offset = vec2(float(x), float(y)) * u_texelDelta;
       vec3 sampleColor = RGBToYCoCg(texture2D(sampler0,
         clamp(uv + offset, vec2(0.001), vec2(0.999))).rgb);
       neighborhoodMin = min(neighborhoodMin, sampleColor);

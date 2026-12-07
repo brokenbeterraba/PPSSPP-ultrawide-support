@@ -27,9 +27,10 @@ void main() {
 
   // Expanded limits are intentionally experimental. A 512 px radius is
   // extreme at phone resolution, but lets the user verify the effect visually.
-  float radiusPixels = clamp(u_setting.x, 0.0, 512.0);
+  float baseRadiusPixels = clamp(u_setting.x, 0.0, 2048.0);
   float angle = u_setting.y * 0.01745329252;
-  float strength = clamp(u_setting.z, 0.0, 32.0);
+  float strength = clamp(u_setting.z, 0.0, 64.0);
+  float radiusPixels = clamp(baseRadiusPixels * (1.0 + 0.25 * sqrt(strength)), 0.0, 4096.0);
 
   if (u_setting.w < 0.5 || radiusPixels < 0.1 || strength < 0.001) {
     gl_FragColor = vec4(center, 1.0);
@@ -66,6 +67,6 @@ void main() {
   vec3 blurred = sum / totalWeight;
   // Strength boosts sensitivity to weak frame differences, but never extrapolates
   // past the blurred color (the old raw mix could overshoot when strength > 1).
-  float blurAmount = clamp(movingMask * strength, 0.0, 1.0);
+  float blurAmount = 1.0 - exp(-movingMask * strength * 0.65);
   gl_FragColor = vec4(mix(center, blurred, blurAmount), 1.0);
 }

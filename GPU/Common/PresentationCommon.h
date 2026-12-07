@@ -231,12 +231,14 @@ protected:
 	std::vector<Draw::Framebuffer *> postShaderFramebuffers_;
 	std::vector<ShaderInfo> postShaderInfo_;
 	std::vector<Draw::Framebuffer *> previousFramebuffers_;
-	
+	std::vector<Draw::Framebuffer *> taaHistoryFramebuffers_;
+
 	Draw::Pipeline *stereoPipeline_ = nullptr;
 	ShaderInfo *stereoShaderInfo_ = nullptr;
 
 	int previousIndex_ = 0;
 	bool temporalHistoryValid_ = false;
+	bool taaHistoryValid_ = false;
 	bool postShaderDiagnosticsLogged_ = false;
 	PostShaderUniforms previousUniforms_{};
 
