@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - postfx-engine-optical-flow-20261206
+      - motion-blur-lk-smooth-20261207
 
   workflow_dispatch:
     inputs:
@@ -84,7 +85,7 @@ jobs:
           echo "Commits desde a tag: $COUNT"
           echo "versionCode previsto: $CODE"
 
-      - name: Validate post-processing shaders (OpenGL ES + Vulkan)
+      - name: Validate post-processing shaders (OpenGL ES + Vulkan), including optical-flow blur
         shell: bash
         run: |
           set -euo pipefail
