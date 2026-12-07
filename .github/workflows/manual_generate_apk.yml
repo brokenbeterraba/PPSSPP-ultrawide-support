@@ -86,7 +86,7 @@ jobs:
           echo "Commits desde a tag: $COUNT"
           echo "versionCode previsto: $CODE"
 
-      - name: Validate post-processing shaders (OpenGL ES + Vulkan), including optical-flow blur
+      - name: Validate post-processing shaders (OpenGL ES + Vulkan), including temporal and depth effects
         shell: bash
         run: |
           set -euo pipefail
