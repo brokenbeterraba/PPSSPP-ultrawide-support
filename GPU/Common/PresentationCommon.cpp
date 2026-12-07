@@ -845,8 +845,8 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		const bool hasDepthAttachment = srcFramebuffer_ && srcFramebuffer_->HasDepthStencil();
 		const bool canSampleDepth = hasDepthAttachment && srcFramebuffer_->MultiSampleLevel() == 0 &&
 			draw_->GetDeviceCaps().textureDepthSupported;
-		INFO_LOG(Log::FrameBuf, "PostFX: input=%dx%d output=%dx%d gameFramebuffer=%s depthAttachment=%s depthSampleable=%s",
-			srcWidth_, srcHeight_, output.pixelWidth, output.pixelHeight,
+		INFO_LOG(Log::FrameBuf, "PostFX: internal=%dx%d gameViewport=%dx%d gameFramebuffer=%s depthAttachment=%s depthSampleable=%s",
+			srcWidth_, srcHeight_, (int)rc_.w, (int)rc_.h,
 			srcFramebuffer_ ? "yes" : "no", hasDepthAttachment ? "yes" : "no", canSampleDepth ? "yes" : "no");
 		for (size_t i = 0; i < postShaderInfo_.size(); ++i) {
 			const ShaderInfo &info = postShaderInfo_[i];
@@ -1003,8 +1003,10 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		// Temporal resolves need filtered source sampling when mapping a low-res
 		// frame to the output surface. PSP's ordinary nearest flag must not turn
 		// TAA/TAAU input into a blocky nearest-neighbor upscale.
-		Draw::SamplerState *sampler = shaderInfo->usePreviousFrame ? samplerLinear_ :
-			(useNearest || shaderInfo->isUpscalingFilter ? samplerNearest_ : samplerLinear_);
+		// Upscaling classification controls render sizing, not source filtering.
+		// EASU/GSR/Bicubic need fractional samples; forcing NEAREST here destroys
+		// their reconstruction and makes low-resolution input look blocky.
+		Draw::SamplerState *sampler = (useNearest && !shaderInfo->isUpscalingFilter) ? samplerNearest_ : samplerLinear_;
 		draw_->BindSamplerStates(0, 1, &sampler);
 		draw_->BindSamplerStates(1, 1, &sampler);
 		if (sampler2)
@@ -1035,36 +1037,40 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 
 		draw_->UpdateBuffer(vdata_, (const uint8_t *)verts, 0, sizeof(verts), Draw::UPDATE_DISCARD);
 
+		const auto copyHistoryFrame = [&](Draw::Framebuffer *historyTarget, Draw::Framebuffer *sourceFramebuffer) {
+			int historyWidth = 0;
+			int historyHeight = 0;
+			draw_->GetFramebufferDimensions(historyTarget, &historyWidth, &historyHeight);
+			draw_->BindFramebufferAsRenderTarget(historyTarget,
+				{Draw::RPAction::CLEAR, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostFXFrameHistory");
+			draw_->SetViewport({0.0f, 0.0f, (float)historyWidth, (float)historyHeight, 0.0f, 1.0f});
+			draw_->SetScissorRect(0, 0, historyWidth, historyHeight);
+
+			Draw::VsTexColUB copyUniforms{};
+			const Lin::Matrix4x4 identity = Lin::Matrix4x4::identity();
+			memcpy(copyUniforms.WorldViewProj, identity.m, sizeof(copyUniforms.WorldViewProj));
+			draw_->BindPipeline(texColor_);
+			draw_->UpdateDynamicUniformBuffer(&copyUniforms, sizeof(copyUniforms));
+			if (sourceFramebuffer) {
+				draw_->BindFramebufferAsTexture(sourceFramebuffer, 0, Draw::Aspect::COLOR_BIT, 0);
+			} else {
+				BindSource(0, false);
+			}
+			draw_->BindSamplerStates(0, 1, &samplerLinear_);
+			draw_->BindVertexBuffer(vdata_, postVertsOffset);
+			draw_->Draw(4, 0);
+		};
+
 		for (size_t i = 0; i < postShaderFramebuffers_.size(); ++i) {
 			Draw::Pipeline *postShaderPipeline = postShaderPipelines_[i];
 			const ShaderInfo *shaderInfo = &postShaderInfo_[i];
 			Draw::Framebuffer *postShaderFramebuffer = postShaderFramebuffers_[i];
+			const bool resolvedTAAHistory = shaderInfo->section == "TAAImageOnly";
 
-			// Capture the input to the temporal pass before it changes the image.
-			// If spatial filters (for example EASU/GSR) ran before TAA, preserve
-			// their output at the same resolution instead of mixing it with raw input.
-			if (shaderInfo->usePreviousFrame && historyWriteFramebuffer) {
-				int historyWidth = 0;
-				int historyHeight = 0;
-				draw_->GetFramebufferDimensions(historyWriteFramebuffer, &historyWidth, &historyHeight);
-				draw_->BindFramebufferAsRenderTarget(historyWriteFramebuffer,
-					{Draw::RPAction::CLEAR, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostFXFrameHistory");
-				draw_->SetViewport({0.0f, 0.0f, (float)historyWidth, (float)historyHeight, 0.0f, 1.0f});
-				draw_->SetScissorRect(0, 0, historyWidth, historyHeight);
-
-				Draw::VsTexColUB copyUniforms{};
-				const Lin::Matrix4x4 identity = Lin::Matrix4x4::identity();
-				memcpy(copyUniforms.WorldViewProj, identity.m, sizeof(copyUniforms.WorldViewProj));
-				draw_->BindPipeline(texColor_);
-				draw_->UpdateDynamicUniformBuffer(&copyUniforms, sizeof(copyUniforms));
-				if (postShaderOutput_) {
-					draw_->BindFramebufferAsTexture(postShaderOutput_, 0, Draw::Aspect::COLOR_BIT, 0);
-				} else {
-					BindSource(0, false);
-				}
-				draw_->BindSamplerStates(0, 1, &samplerLinear_);
-				draw_->BindVertexBuffer(vdata_, postVertsOffset);
-				draw_->Draw(4, 0);
+			// Motion Blur needs the previous raw game/upscaled input. TAA instead
+			// needs the previous resolved TAA output so accumulation is recursive.
+			if (shaderInfo->usePreviousFrame && historyWriteFramebuffer && !resolvedTAAHistory) {
+				copyHistoryFrame(historyWriteFramebuffer, postShaderOutput_);
 			}
 
 			draw_->BindFramebufferAsRenderTarget(postShaderFramebuffer,
@@ -1074,7 +1080,14 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 			int vertOffset = i == 0 ? (int)sizeof(Vertex) * 8 : (int)sizeof(Vertex) * 4;
 			performShaderPass(shaderInfo, postShaderFramebuffer, postShaderPipeline, vertOffset);
 			if (shaderInfo->usePreviousFrame) {
-				// This frame will be available as history starting next frame.
+				if (historyWriteFramebuffer && resolvedTAAHistory) {
+					// Save the resolved frame, not the unprocessed input, for TAA's
+					// exponential history. Restore the TAA output target afterwards.
+					copyHistoryFrame(historyWriteFramebuffer, postShaderFramebuffer);
+					draw_->BindFramebufferAsRenderTarget(postShaderFramebuffer,
+						{Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostShader");
+				}
+				// The current temporal output is now available from next frame onward.
 				temporalHistoryValid_ = true;
 			}
 		}

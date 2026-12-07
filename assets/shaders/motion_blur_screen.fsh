@@ -1,7 +1,6 @@
-// Temporal screen-space motion blur without per-object motion vectors.
-// A frame-difference mask identifies pixels that changed between the previous
-// and current raw game frame. The selected global shutter direction is then
-// sampled only around those pixels. Static parts of the image remain sharp.
+// Temporal screen-space motion blur restored from the previously working version.
+// A frame-difference mask gates the original symmetric directional blur.
+// It intentionally uses the raw previous game frame, not the accumulated TAA history.
 
 #ifdef GL_ES
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -14,7 +13,7 @@ precision mediump int;
 
 uniform sampler2D sampler0;  // Current game image.
 uniform sampler2D sampler2;  // Previous unprocessed game image.
-uniform vec2 u_pixelDelta;    // Destination pixel size; keeps shutter radius stable.
+uniform vec2 u_pixelDelta;    // Destination pixel size; radius is measured in output pixels.
 uniform vec4 u_setting;       // x=radius, y=angle degrees, z=strength, w=history valid.
 varying vec2 v_texcoord0;
 
@@ -26,9 +25,11 @@ void main() {
   vec2 uv = v_texcoord0.xy;
   vec3 center = texture2D(sampler0, uv).rgb;
 
-  float radiusPixels = clamp(u_setting.x, 0.0, 256.0);
+  // Expanded limits are intentionally experimental. A 512 px radius is
+  // extreme at phone resolution, but lets the user verify the effect visually.
+  float radiusPixels = clamp(u_setting.x, 0.0, 512.0);
   float angle = u_setting.y * 0.01745329252;
-  float strength = clamp(u_setting.z, 0.0, 8.0);
+  float strength = clamp(u_setting.z, 0.0, 32.0);
 
   if (u_setting.w < 0.5 || radiusPixels < 0.1 || strength < 0.001) {
     gl_FragColor = vec4(center, 1.0);
@@ -40,9 +41,8 @@ void main() {
   float colorChange = length(center - previous);
   float frameDifference = max(lumaChange, colorChange * 0.35);
 
-  // Reject sensor/quantization-level differences; ramp the blur mask only
-  // where the rendered game image actually changed between frames.
-  float movingMask = smoothstep(0.010, 0.075, frameDifference);
+  // Keep the thresholds from the implementation that was confirmed working.
+  float movingMask = smoothstep(0.018, 0.12, frameDifference);
   if (movingMask < 0.001) {
     gl_FragColor = vec4(center, 1.0);
     return;
@@ -52,8 +52,7 @@ void main() {
   vec3 sum = center * 4.0;
   float totalWeight = 4.0;
 
-  // Eight symmetric taps around the current pixel. The frame-difference mask
-  // makes this a moving-region blur, not a permanent full-screen softener.
+  // Eight symmetric taps; same directional blur as the confirmed version.
   for (int i = 1; i <= 4; ++i) {
     float t = float(i) * 0.25;
     float weight = 2.5 - float(i) * 0.35;
@@ -65,5 +64,8 @@ void main() {
   }
 
   vec3 blurred = sum / totalWeight;
-  gl_FragColor = vec4(mix(center, blurred, movingMask * strength), 1.0);
+  // Strength boosts sensitivity to weak frame differences, but never extrapolates
+  // past the blurred color (the old raw mix could overshoot when strength > 1).
+  float blurAmount = clamp(movingMask * strength, 0.0, 1.0);
+  gl_FragColor = vec4(mix(center, blurred, blurAmount), 1.0);
 }

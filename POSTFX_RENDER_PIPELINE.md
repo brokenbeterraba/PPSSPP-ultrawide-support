@@ -45,3 +45,31 @@ The CI now runs glslangValidator against the six selectable screen-space filters
 ## Motion blur compatibility rollback
 
 The experimental Lucas-Kanade flow estimator is removed from the active MotionBlurScreen shader after device testing reported no visible effect. The previous frame-difference mask plus directional multi-tap blur is restored because it was already confirmed to produce a visible effect on the user's device. The three controls retain that implementation's original meanings: radius in output pixels, global blur angle in degrees, and blend strength. Test-oriented ranges are expanded to radius 0-256 (default 48) and strength 0-8 (default 2). This is a global directional approximation gated by frame differences, not per-object motion vectors; high values can blur moving regions aggressively and may create trails.
+
+
+## December 7 reconstruction and temporal-history correction
+
+### Internal resolution versus output resolution
+
+- The PSP game framebuffer remains the source image. Manual internal resolution 1x/2x/3x/4x is retained in `renderWidth_`/`renderHeight_`; enabling an upscaler does not overwrite a manually selected multiplier.
+- Each output-resolution upscaler reads the actual source dimensions through `u_texelDelta = 1 / sourceSize` and writes to the active game viewport dimensions through `u_pixelDelta = 1 / destinationSize`. The destination is the game image rectangle in the Android window, not the full phone surface including unused margins.
+- Automatic resolution chooses native 1x when any spatial upscaler or TAAU pass is present. Manual 2x/3x/4x stays authoritative.
+- Upscaler classification is no longer used to force nearest-neighbor sampling. EASU/GSR/Bicubic/Spline reconstruction requires fractional source coordinates; forcing NEAREST was a likely direct cause of the reported blocky output. The ordinary nearest-output flag is still honored for non-upscaler passes.
+
+### TAA image-space upscaler
+
+- The TAA pass now has a compact four-bilinear-fetch Catmull-Rom reconstruction for the source-to-output scale, followed by history validation and clipping in YCoCg.
+- The 3x3 validation neighborhood is measured in output pixels, matching the resolved output and history dimensions.
+- TAA now stores its resolved output in the ping-pong history ring. Motion Blur continues to store the unprocessed input frame, so blur trails are not recursively fed back into themselves.
+- This is a practical image-space TAAU approximation, not full engine TAA: PPSSPP's final presentation path still has no camera projection jitter or per-object motion vectors. Moving objects may therefore reject history rather than being accurately reprojected.
+
+### Motion Blur restored
+
+- The previously confirmed frame-difference mask and symmetric global-direction 8-tap blur are restored; Lucas-Kanade is no longer active.
+- The old mask thresholds are retained. Radius is exposed up to 512 output pixels and strength up to 32. Strength is clamped as blend coverage, so high values amplify weak motion without extrapolating colors beyond the blur result.
+
+### Ambient Occlusion
+
+- AO remains depth-assisted when the game framebuffer depth attachment is sampleable and uses a stronger color-cavity fallback otherwise.
+- Radius is exposed up to 32 source pixels and strength up to 8 with an exponential gain curve to make large test values useful without unbounded output.
+- Depth passes are ordered before spatial upscalers; TAA remains last. If the runtime log reports `depthSampleable=no`, the result is necessarily the color-cavity approximation, not depth-based SSAO.

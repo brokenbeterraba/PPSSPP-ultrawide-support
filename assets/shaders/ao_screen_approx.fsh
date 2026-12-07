@@ -78,9 +78,9 @@ void main() {
   vec3 color = texture2D(sampler0, uv).rgb;
   float centerLuma = Luma(color);
 
-  float strength = clamp(u_setting.x, 0.0, 2.5);
-  float radius = clamp(u_setting.y, 1.0, 12.0);
-  float threshold = clamp(u_setting.z, 0.002, 0.12);
+  float strength = clamp(u_setting.x, 0.0, 8.0);
+  float radius = clamp(u_setting.y, 1.0, 32.0);
+  float threshold = clamp(u_setting.z, 0.001, 0.12);
 
   float cavity = ColorCavity(uv, centerLuma, radius, threshold);
   float ao = cavity;
@@ -91,6 +91,9 @@ void main() {
     ao = clamp(depthAO * 0.88 + cavity * 0.30, 0.0, 0.80);
   }
 
-  ao = clamp(ao * strength, 0.0, 0.85);
+  // Exponential gain keeps large slider values useful without allowing
+  // arithmetic overshoot or invalid framebuffer colors.
+  ao = 1.0 - exp(-clamp(ao, 0.0, 0.95) * strength * 0.8);
+  ao = clamp(ao, 0.0, 0.95);
   gl_FragColor = vec4(color * (1.0 - ao), 1.0);
 }
