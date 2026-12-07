@@ -30,7 +30,10 @@ void main() {
   float baseRadiusPixels = clamp(u_setting.x, 0.0, 2048.0);
   float angle = u_setting.y * 0.01745329252;
   float strength = clamp(u_setting.z, 0.0, 64.0);
-  float radiusPixels = clamp(baseRadiusPixels * (1.0 + 0.25 * sqrt(strength)), 0.0, 4096.0);
+  // Preserve the previous default radius at strength=1; stronger values
+  // expand the shutter radius without forcing two controls to be raised.
+  float radiusBoost = 1.0 + 0.25 * max(sqrt(strength) - 1.0, 0.0);
+  float radiusPixels = clamp(baseRadiusPixels * radiusBoost, 0.0, 4096.0);
 
   if (u_setting.w < 0.5 || radiusPixels < 0.1 || strength < 0.001) {
     gl_FragColor = vec4(center, 1.0);
@@ -67,6 +70,6 @@ void main() {
   vec3 blurred = sum / totalWeight;
   // Strength boosts sensitivity to weak frame differences, but never extrapolates
   // past the blurred color (the old raw mix could overshoot when strength > 1).
-  float blurAmount = 1.0 - exp(-movingMask * strength * 0.65);
+  float blurAmount = 1.0 - pow(max(1.0 - movingMask, 0.0), strength);
   gl_FragColor = vec4(mix(center, blurred, blurAmount), 1.0);
 }

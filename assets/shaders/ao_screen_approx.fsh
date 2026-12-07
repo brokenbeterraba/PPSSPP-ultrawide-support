@@ -15,7 +15,7 @@ precision mediump int;
 uniform sampler2D sampler0;  // Current game color.
 uniform sampler2D sampler2;  // Sampleable game depth, or color fallback.
 uniform vec2 u_texelDelta;
-uniform vec4 u_setting;       // x=strength, y=radius, z=cavity threshold, w=depth available.
+uniform vec4 u_setting;       // x=strength, y=radius, z=cavity threshold, w=depth mode: 0 fallback, 1 low-near, 2 high-near.
 varying vec2 v_texcoord0;
 
 float Luma(vec3 color) {
@@ -54,8 +54,9 @@ float DepthOcclusion(vec2 uv, float centerDepth, float radius) {
   vec2 px = u_texelDelta * radius;
   float occlusion = 0.0;
 
-  // The PPSSPP host depth buffer uses the conventional near=0, far=1 mapping.
-  // A neighbor with a smaller depth value is closer and can occlude the center.
+  // Games can invert the PSP viewport Z scale, so near/far is not always
+  // low/high in the sampled host depth texture.
+  float depthDirection = u_setting.w > 1.5 ? -1.0 : 1.0;
   float bias = 0.00035 + centerDepth * 0.00065;
   float falloff = 0.0025 + radius * 0.00055;
 
@@ -64,12 +65,14 @@ float DepthOcclusion(vec2 uv, float centerDepth, float radius) {
       if (x == 0 && y == 0) continue;
       float sampleDepth = texture2D(sampler2, ClampUV(
         uv + vec2(float(x), float(y)) * px)).r;
-      float closer = max(centerDepth - sampleDepth, 0.0);
+      float closer = max((centerDepth - sampleDepth) * depthDirection, 0.0);
       occlusion += smoothstep(bias, bias + falloff, closer);
     }
   }
 
-  float foreground = 1.0 - smoothstep(0.985, 1.0, centerDepth);
+  float foreground = depthDirection < 0.0
+    ? smoothstep(0.0, 0.015, centerDepth)
+    : 1.0 - smoothstep(0.985, 1.0, centerDepth);
   return clamp((occlusion * 0.125) * foreground, 0.0, 1.0);
 }
 

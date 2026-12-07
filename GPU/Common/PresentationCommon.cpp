@@ -317,8 +317,12 @@ void PresentationCommon::CalculatePostShaderUniforms(int bufferWidth, int buffer
 	} else if (shaderInfo->usePreviousFrame) {
 		uniforms->setting[3] = temporalHistoryValid_ ? 1.0f : 0.0f;
 	} else if (shaderInfo->useDepthBuffer) {
-		uniforms->setting[3] = shaderInfo->useDepthBuffer && srcFramebuffer_ &&
-			srcFramebuffer_->HasDepthStencil() && srcFramebuffer_->MultiSampleLevel() == 0 && draw_->GetDeviceCaps().textureDepthSupported ? 1.0f : 0.0f;
+		const float viewportZScale = gstate.getViewportZScale();
+		const bool validDepthOrientation = std::isfinite(viewportZScale) && std::fabs(viewportZScale) > 0.000001f;
+		const bool canSampleDepth = srcFramebuffer_ && srcFramebuffer_->HasDepthStencil() &&
+			srcFramebuffer_->MultiSampleLevel() == 0 && draw_->GetDeviceCaps().textureDepthSupported;
+		// Encode 1 = near at low depth, 2 = near at high depth, 0 = color-only fallback.
+		uniforms->setting[3] = canSampleDepth && validDepthOrientation ? (viewportZScale < 0.0f ? 2.0f : 1.0f) : 0.0f;
 	}
 }
 
