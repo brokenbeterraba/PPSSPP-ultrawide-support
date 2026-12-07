@@ -47,8 +47,12 @@ void main() {
   float lsw = Luma(sw);
   float lse = Luma(se);
 
-  float low = min(lc, min(min(ln, ls), min(min(lw, le), min(min(lnw, lne), min(lsw, lse))));
-  float high = max(lc, max(max(ln, ls), max(max(lw, le), max(max(lnw, lne), max(lsw, lse))));
+  float lowCross = min(min(ln, ls), min(lw, le));
+  float highCross = max(max(ln, ls), max(lw, le));
+  float lowDiag = min(min(lnw, lne), min(lsw, lse));
+  float highDiag = max(max(lnw, lne), max(lsw, lse));
+  float low = min(lc, min(lowCross, lowDiag));
+  float high = max(lc, max(highCross, highDiag));
   float contrast = high - low;
   float threshold = clamp(u_setting.x, 0.002, 0.20);
   float edge = smoothstep(threshold, threshold * 2.5 + 0.001, contrast);
