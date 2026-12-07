@@ -25,15 +25,12 @@ void main() {
   vec2 uv = v_texcoord0.xy;
   vec3 center = texture2D(sampler0, uv).rgb;
 
-  // The original directional frame-difference algorithm is retained. These
-  // high limits are intentionally extreme and can smear most of the screen.
+  // Slider and effective-radius limits are intentionally high for aggressive
+  // directional blur tests in fast racing games.
   float baseRadiusPixels = clamp(u_setting.x, 0.0, 4096.0);
   float angle = u_setting.y * 0.01745329252;
   float strength = clamp(u_setting.z, 0.0, 128.0);
-  // Preserve the previous default radius at strength=1; stronger values
-  // expand the shutter radius without forcing two controls to be raised.
-  float radiusBoost = 1.0 + 0.25 * max(sqrt(strength) - 1.0, 0.0);
-  float radiusPixels = clamp(baseRadiusPixels * radiusBoost, 0.0, 8192.0);
+  float radiusPixels = clamp(baseRadiusPixels * (1.0 + 0.25 * sqrt(strength)), 0.0, 8192.0);
 
   if (u_setting.w < 0.5 || radiusPixels < 0.1 || strength < 0.001) {
     gl_FragColor = vec4(center, 1.0);
@@ -70,6 +67,6 @@ void main() {
   vec3 blurred = sum / totalWeight;
   // Strength boosts sensitivity to weak frame differences, but never extrapolates
   // past the blurred color (the old raw mix could overshoot when strength > 1).
-  float blurAmount = 1.0 - pow(max(1.0 - movingMask, 0.0), strength);
+  float blurAmount = 1.0 - exp(-movingMask * strength * 0.65);
   gl_FragColor = vec4(mix(center, blurred, blurAmount), 1.0);
 }
