@@ -73,20 +73,26 @@ vec2 EstimateFlow(vec2 uv, out float confidence) {
     }
   }
 
-  float determinant = a * c - b * b;
   float trace = a + c;
   float regularizer = max(trace * 0.0005, 0.000002);
-  float detSafe = max(determinant + regularizer * trace + regularizer * regularizer, 0.00000001);
+  // Diagonal Tikhonov regularization is important for long edges: a single
+  // edge constrains motion normal to itself but not along itself. A raw
+  // determinant test would discard that useful one-dimensional motion.
+  float ar = a + regularizer;
+  float cr = c + regularizer;
+  float detSafe = max(ar * cr - b * b, 0.00000001);
 
   vec2 flow;
-  flow.x = -(c * d - b * e) / detSafe;
-  flow.y = -(-b * d + a * e) / detSafe;
+  flow.x = -(cr * d - b * e) / detSafe;
+  flow.y = -(-b * d + ar * e) / detSafe;
 
-  // Reject flat/noisy regions and large occlusion/disocclusion residuals.
+  // Reject flat/noisy regions and major scene cuts, but retain well-defined
+  // motion perpendicular to a long edge even when the local tensor is rank 1.
   float textureConfidence = smoothstep(0.00008, 0.003, trace);
-  float solveConfidence = clamp(determinant / (trace * trace * 0.035 + 0.0000001), 0.0, 1.0);
+  float conditioning = clamp(0.45 + (ar * cr - b * b) /
+    (trace * trace * 0.18 + 0.0000001), 0.45, 1.0);
   float meanResidual = residual / max(residualWeight, 0.001);
-  float residualConfidence = 1.0 - smoothstep(0.035, 0.16, meanResidual);
+  float residualConfidence = 1.0 - smoothstep(0.18, 0.45, meanResidual);
 
   // A forward warp check rejects vectors that do not explain the observed
   // previous frame, reducing edge flicker and false blur on animated noise.
@@ -96,7 +102,7 @@ vec2 EstimateFlow(vec2 uv, out float confidence) {
   float warpError = abs(currentLuma - warpedPast);
   float warpConfidence = 1.0 - smoothstep(0.025, 0.13, warpError);
 
-  confidence = textureConfidence * solveConfidence * residualConfidence * warpConfidence;
+  confidence = textureConfidence * conditioning * residualConfidence * warpConfidence;
   return flow;
 }
 
