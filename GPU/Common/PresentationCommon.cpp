@@ -301,6 +301,7 @@ void PresentationCommon::CalculatePostShaderUniforms(int bufferWidth, int buffer
 	uniforms->timeDelta[3] = time[3] != previousUniforms_.time[3] ? 1.0f : 0.0f;
 	uniforms->video = hasVideo_ ? 1.0f : 0.0f;
 	uniforms->vr = IsVREnabled() && IsBigScreenVRMode() ? 1.0f : 0.0f;
+	uniforms->depthMode = 0.0f;
 
 	// The shader translator tacks this onto our shaders, if we don't set it they render garbage.
 	uniforms->gl_HalfPixel[0] = u_pixel_delta * 0.5f;
@@ -316,13 +317,14 @@ void PresentationCommon::CalculatePostShaderUniforms(int bufferWidth, int buffer
 		uniforms->setting[3] = taaHistoryValid_ ? 1.0f : 0.0f;
 	} else if (shaderInfo->usePreviousFrame) {
 		uniforms->setting[3] = temporalHistoryValid_ ? 1.0f : 0.0f;
-	} else if (shaderInfo->useDepthBuffer) {
+	}
+	if (shaderInfo->useDepthBuffer) {
 		const float viewportZScale = gstate.getViewportZScale();
 		const bool validDepthOrientation = std::isfinite(viewportZScale) && std::fabs(viewportZScale) > 0.000001f;
 		const bool canSampleDepth = srcFramebuffer_ && srcFramebuffer_->HasDepthStencil() &&
 			srcFramebuffer_->MultiSampleLevel() == 0 && draw_->GetDeviceCaps().textureDepthSupported;
-		// Encode 1 = near at low depth, 2 = near at high depth, 0 = color-only fallback.
-		uniforms->setting[3] = canSampleDepth && validDepthOrientation ? (viewportZScale < 0.0f ? 2.0f : 1.0f) : 0.0f;
+		// Keep depth metadata separate so depth effects can expose four independent sliders.
+		uniforms->depthMode = canSampleDepth && validDepthOrientation ? (viewportZScale < 0.0f ? 2.0f : 1.0f) : 0.0f;
 	}
 }
 
@@ -457,6 +459,7 @@ bool PresentationCommon::CompilePostShader(const ShaderInfo *shaderInfo, Draw::P
 		{ "u_setting", 5, 5, UniformType::FLOAT4, offsetof(PostShaderUniforms, setting) },
 		{ "u_video", 6, 6, UniformType::FLOAT1, offsetof(PostShaderUniforms, video) },
 		{ "u_vr", 7, 7, UniformType::FLOAT1, offsetof(PostShaderUniforms, vr) },
+		{ "u_depthMode", 8, 8, UniformType::FLOAT1, offsetof(PostShaderUniforms, depthMode) },
 	} };
 
 	Draw::Pipeline *pipeline = CreatePipeline({ vs, fs }, true, &postShaderDesc);

@@ -15,7 +15,8 @@ precision mediump int;
 uniform sampler2D sampler0;  // Current game color.
 uniform sampler2D sampler2;  // Sampleable game depth, or color fallback.
 uniform vec2 u_texelDelta;
-uniform vec4 u_setting;       // x=strength, y=radius, z=cavity threshold, w=depth mode: 0 fallback, 1 low-near, 2 high-near.
+uniform vec4 u_setting;       // x=AO strength, y=radius, z=cavity threshold, w=edge darkness.
+uniform float u_depthMode;     // 0=color-only fallback, 1=near at low depth, 2=near at high depth.
 varying vec2 v_texcoord0;
 
 float Luma(vec3 color) {
@@ -56,7 +57,7 @@ float DepthOcclusion(vec2 uv, float centerDepth, float radius) {
 
   // Games can invert the PSP viewport Z scale, so near/far is not always
   // low/high in the sampled host depth texture.
-  float depthDirection = u_setting.w > 1.5 ? -1.0 : 1.0;
+  float depthDirection = u_depthMode > 1.5 ? -1.0 : 1.0;
   float bias = 0.00035 + centerDepth * 0.00065;
   float falloff = 0.0025 + radius * 0.00055;
 
@@ -88,7 +89,7 @@ void main() {
   float cavity = ColorCavity(uv, centerLuma, radius, threshold);
   float ao = cavity;
 
-  if (u_setting.w > 0.5) {
+  if (u_depthMode > 0.5) {
     float centerDepth = texture2D(sampler2, uv).r;
     float depthAO = DepthOcclusion(uv, centerDepth, radius);
     ao = clamp(depthAO * 0.88 + cavity * 0.30, 0.0, 0.80);
@@ -96,7 +97,8 @@ void main() {
 
   // Exponential gain keeps large slider values useful without allowing
   // arithmetic overshoot or invalid framebuffer colors.
-  ao = 1.0 - exp(-clamp(ao, 0.0, 0.95) * strength * 0.8);
+  float edgeDarkness = clamp(u_setting.w, 0.0, 4.0);
+  ao = 1.0 - exp(-clamp(ao, 0.0, 0.95) * strength * 0.8 * edgeDarkness);
   ao = clamp(ao, 0.0, 0.95);
   gl_FragColor = vec4(color * (1.0 - ao), 1.0);
 }

@@ -22,6 +22,9 @@ FRAGMENTS = {
     "TAAImageOnly": "taa_image_only.fsh",
     "MotionBlurScreen": "motion_blur_screen.fsh",
     "AmbientOcclusionScreen": "ao_screen_approx.fsh",
+    "FXAANatural": "fxaa_natural.fsh",
+    "ScreenEdgeBlur": "screen_edge_blur.fsh",
+    "ScreenSpaceShadows": "screen_space_shadows.fsh",
 }
 
 VULKAN_HEADER = """#version 450
@@ -37,6 +40,7 @@ layout (std140, set = 0, binding = 0) uniform Data {
     vec4 u_setting;
     float u_video;
     float u_vr;
+    float u_depthMode;
 };
 """
 

@@ -93,13 +93,13 @@ void main() {
     return;
   }
 
-  // sampler0 is still on the source grid, so the clipping neighborhood must
-  // advance by source texels even though the history buffer is output-sized.
+  // The history and resolve target are output-sized, so clip history against
+  // the current image in output-pixel space even when sampler0 is lower-res.
   vec3 neighborhoodMin = RGBToYCoCg(current);
   vec3 neighborhoodMax = neighborhoodMin;
   for (int y = -1; y <= 1; ++y) {
     for (int x = -1; x <= 1; ++x) {
-      vec2 offset = vec2(float(x), float(y)) * u_texelDelta;
+      vec2 offset = vec2(float(x), float(y)) * u_pixelDelta;
       vec3 sampleColor = RGBToYCoCg(texture2D(sampler0,
         clamp(uv + offset, vec2(0.001), vec2(0.999))).rgb);
       neighborhoodMin = min(neighborhoodMin, sampleColor);
@@ -114,7 +114,10 @@ void main() {
     neighborhoodMin - range * clipExpansion - vec3(0.002),
     neighborhoodMax + range * clipExpansion + vec3(0.002));
 
-  float difference = abs(RGBToYCoCg(current).x - clippedHistory.x);
+  vec3 currentYCoCg = RGBToYCoCg(current);
+  float lumaDifference = abs(currentYCoCg.x - clippedHistory.x);
+  float chromaDifference = length(currentYCoCg.yz - clippedHistory.yz);
+  float difference = max(lumaDifference, chromaDifference * 0.5);
   float reject = clamp(u_setting.z, 0.005, 0.5);
   float confidence = 1.0 - smoothstep(reject, reject * 3.0 + 0.001, difference);
   float localContrast = max(neighborhoodMax.x - neighborhoodMin.x, 0.0);

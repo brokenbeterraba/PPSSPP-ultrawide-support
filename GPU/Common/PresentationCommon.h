@@ -39,6 +39,8 @@ struct PostShaderUniforms {
 	float vr;
 	// Used on Direct3D9.
 	float gl_HalfPixel[4];
+	// Depth mode: 0=unavailable, 1=near at low depth, 2=near at high depth.
+	float depthMode; float depthModePad[3];
 };
 
 struct FRect {
