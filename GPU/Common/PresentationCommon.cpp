@@ -42,6 +42,13 @@
 #include "GPU/Common/Overlay.h"
 #include "GPU/Common/PostShader.h"
 #include "GPU/Common/PresentationCommon.h"
+
+static_assert(offsetof(PostShaderUniforms, video) == 64, "PostFX video uniform offset changed");
+static_assert(offsetof(PostShaderUniforms, vr) == 68, "PostFX VR uniform offset changed");
+static_assert(offsetof(PostShaderUniforms, depthMode) == 72, "PostFX depth mode uniform offset changed");
+static_assert(offsetof(PostShaderUniforms, gl_HalfPixel) == 84, "PostFX legacy half-pixel offset changed");
+static_assert(sizeof(PostShaderUniforms) == 100, "PostFX uniform buffer size changed");
+
 #include "GPU/GPUState.h"
 #include "Common/GPU/ShaderTranslation.h"
 
@@ -301,6 +308,7 @@ void PresentationCommon::CalculatePostShaderUniforms(int bufferWidth, int buffer
 	uniforms->timeDelta[3] = time[3] != previousUniforms_.time[3] ? 1.0f : 0.0f;
 	uniforms->video = hasVideo_ ? 1.0f : 0.0f;
 	uniforms->vr = IsVREnabled() && IsBigScreenVRMode() ? 1.0f : 0.0f;
+	uniforms->depthMode = 0.0f;
 
 	// The shader translator tacks this onto our shaders, if we don't set it they render garbage.
 	uniforms->gl_HalfPixel[0] = u_pixel_delta * 0.5f;
@@ -312,11 +320,18 @@ void PresentationCommon::CalculatePostShaderUniforms(int bufferWidth, int buffer
 	uniforms->setting[3] = GetShaderSettingValue(shaderInfo, 3, "SettingCurrentValue4");
 	// Keep temporal validity in an existing setting slot so the shared post-shader
 	// uniform layout remains identical for OpenGL and Vulkan backends.
-	if (shaderInfo->section == "TAAImageOnly" || shaderInfo->section == "MotionBlurScreen") {
+	if (shaderInfo->section == "TAAImageOnly") {
+		uniforms->setting[3] = taaHistoryValid_ ? 1.0f : 0.0f;
+	} else if (shaderInfo->usePreviousFrame) {
 		uniforms->setting[3] = temporalHistoryValid_ ? 1.0f : 0.0f;
-	} else if (shaderInfo->useDepthBuffer) {
-		uniforms->setting[3] = shaderInfo->useDepthBuffer && srcFramebuffer_ &&
-			srcFramebuffer_->HasDepthStencil() && srcFramebuffer_->MultiSampleLevel() == 0 && draw_->GetDeviceCaps().textureDepthSupported ? 1.0f : 0.0f;
+	}
+	if (shaderInfo->useDepthBuffer) {
+		const float viewportZScale = gstate.getViewportZScale();
+		const bool validDepthOrientation = std::isfinite(viewportZScale) && std::fabs(viewportZScale) > 0.000001f;
+		const bool canSampleDepth = srcFramebuffer_ && srcFramebuffer_->HasDepthStencil() &&
+			srcFramebuffer_->MultiSampleLevel() == 0 && draw_->GetDeviceCaps().textureDepthSupported;
+		// Keep depth metadata separate so depth effects can expose four independent sliders.
+		uniforms->depthMode = canSampleDepth && validDepthOrientation ? (viewportZScale < 0.0f ? 2.0f : 1.0f) : 0.0f;
 	}
 }
 
@@ -352,6 +367,10 @@ bool PresentationCommon::UpdatePostShader(const DisplayLayoutConfig &config) {
 	std::vector<const ShaderInfo *> shaderInfo;
 	if (!g_Config.vPostShaderNames.empty()) {
 		ReloadAllPostShaderInfo(draw_);
+		RemoveUnknownPostShaders(&g_Config.vPostShaderNames);
+		// Keep build-time render sizing and runtime pass construction in the same order:
+		// depth effects first, spatial reconstruction next, temporal resolve last.
+		FixPostShaderOrder(&g_Config.vPostShaderNames);
 		shaderInfo = GetFullPostShadersChain(g_Config.vPostShaderNames);
 	}
 
@@ -361,9 +380,19 @@ bool PresentationCommon::UpdatePostShader(const DisplayLayoutConfig &config) {
 		return false;
 	}
 
-	bool usePreviousFrame = false;
+	bool useRawFrameHistory = false;
+	bool useTAAHistory = false;
+	int rawHistoryWidth = srcWidth_ > 0 ? srcWidth_ : renderWidth_;
+	int rawHistoryHeight = srcHeight_ > 0 ? srcHeight_ : renderHeight_;
 	for (size_t i = 0; i < shaderInfo.size(); ++i) {
 		const ShaderInfo *next = i + 1 < shaderInfo.size() ? shaderInfo[i + 1] : nullptr;
+		// Record the actual input size before BuildPostShader appends this pass's
+		// output FBO. Motion Blur history must match sampler0's pre-pass image.
+		int passInputWidth = srcWidth_ > 0 ? srcWidth_ : renderWidth_;
+		int passInputHeight = srcHeight_ > 0 ? srcHeight_ : renderHeight_;
+		if (!postShaderFramebuffers_.empty())
+			draw_->GetFramebufferDimensions(postShaderFramebuffers_.back(), &passInputWidth, &passInputHeight);
+
 		Draw::Pipeline *postPipeline = nullptr;
 		if (!BuildPostShader(config, shaderInfo[i], next, &postPipeline)) {
 			DestroyPostShader();
@@ -373,31 +402,41 @@ bool PresentationCommon::UpdatePostShader(const DisplayLayoutConfig &config) {
 		postShaderPipelines_.push_back(postPipeline);
 		postShaderInfo_.push_back(*shaderInfo[i]);
 		if (shaderInfo[i]->usePreviousFrame) {
-			usePreviousFrame = true;
+			if (shaderInfo[i]->section == "TAAImageOnly") {
+				useTAAHistory = true;
+			} else {
+				useRawFrameHistory = true;
+				rawHistoryWidth = passInputWidth;
+				rawHistoryHeight = passInputHeight;
+			}
 		}
 	}
 
-	if (usePreviousFrame) {
-		// Match history to the actual framebuffer feeding the temporal pass.
-		// This also handles a preceding output-resolution upscaler correctly.
-		int w = renderWidth_;
-		int h = renderHeight_;
-		if (!postShaderFramebuffers_.empty()) {
-			draw_->GetFramebufferDimensions(postShaderFramebuffers_.back(), &w, &h);
-		}
+	if (useRawFrameHistory || useTAAHistory) {
+		int taaHistoryWidth = renderWidth_;
+		int taaHistoryHeight = renderHeight_;
+		if (!postShaderFramebuffers_.empty())
+			draw_->GetFramebufferDimensions(postShaderFramebuffers_.back(), &taaHistoryWidth, &taaHistoryHeight);
 
-		_dbg_assert_(w > 0 && h > 0);
-
+		_dbg_assert_(rawHistoryWidth > 0 && rawHistoryHeight > 0);
+		_dbg_assert_(taaHistoryWidth > 0 && taaHistoryHeight > 0);
 		static constexpr int FRAMES = 2;
-		previousFramebuffers_.resize(FRAMES);
 		previousIndex_ = 0;
 
-		for (int i = 0; i < FRAMES; ++i) {
-			previousFramebuffers_[i] = draw_->CreateFramebuffer({ w, h, 1, 1, 0, false, "inter_presentation" });
-			if (!previousFramebuffers_[i]) {
-				DestroyPostShader();
-				return false;
+		auto createHistoryPair = [&](std::vector<Draw::Framebuffer *> &frames, int width, int height, const char *tag) {
+			frames.resize(FRAMES);
+			for (int i = 0; i < FRAMES; ++i) {
+				frames[i] = draw_->CreateFramebuffer({ width, height, 1, 1, 0, false, tag });
+				if (!frames[i])
+					return false;
 			}
+			return true;
+		};
+
+		if ((useRawFrameHistory && !createHistoryPair(previousFramebuffers_, rawHistoryWidth, rawHistoryHeight, "postfx_raw_history")) ||
+			(useTAAHistory && !createHistoryPair(taaHistoryFramebuffers_, taaHistoryWidth, taaHistoryHeight, "postfx_taa_history"))) {
+			DestroyPostShader();
+			return false;
 		}
 	}
 
@@ -440,6 +479,7 @@ bool PresentationCommon::CompilePostShader(const ShaderInfo *shaderInfo, Draw::P
 		{ "u_setting", 5, 5, UniformType::FLOAT4, offsetof(PostShaderUniforms, setting) },
 		{ "u_video", 6, 6, UniformType::FLOAT1, offsetof(PostShaderUniforms, video) },
 		{ "u_vr", 7, 7, UniformType::FLOAT1, offsetof(PostShaderUniforms, vr) },
+		{ "u_depthMode", 8, 8, UniformType::FLOAT1, offsetof(PostShaderUniforms, depthMode) },
 	} };
 
 	Draw::Pipeline *pipeline = CreatePipeline({ vs, fs }, true, &postShaderDesc);
@@ -682,11 +722,14 @@ void PresentationCommon::DestroyDeviceObjects() {
 void PresentationCommon::DestroyPostShader() {
 	usePostShader_ = false;
 	temporalHistoryValid_ = false;
+	taaHistoryValid_ = false;
+	postShaderDiagnosticsLogged_ = false;
 	previousIndex_ = 0;
 
 	DoReleaseVector(postShaderPipelines_);
 	DoReleaseVector(postShaderFramebuffers_);
 	DoReleaseVector(previousFramebuffers_);
+	DoReleaseVector(taaHistoryFramebuffers_);
 	postShaderInfo_.clear();
 	postShaderFBOUsage_.clear();
 }
@@ -718,13 +761,16 @@ void PresentationCommon::SourceBlank() {
 	// Never carry temporal color history across a blank frame (game switch,
 	// framebuffer recreation, or an output path that temporarily has no source).
 	temporalHistoryValid_ = false;
+	taaHistoryValid_ = false;
 }
 
 // If texture == null, that means there's nothing to display, so we should show a black screen in CopyToOutput.
 void PresentationCommon::SourceTexture(Draw::Texture *texture, int bufferWidth, int bufferHeight) {
 	// A size change invalidates the previous frame's coordinate mapping.
-	if (bufferWidth != srcWidth_ || bufferHeight != srcHeight_)
+	if (bufferWidth != srcWidth_ || bufferHeight != srcHeight_) {
 		temporalHistoryValid_ = false;
+		taaHistoryValid_ = false;
+	}
 	// AddRef before release and assign in case it's the same.
 	texture->AddRef();
 
@@ -738,8 +784,10 @@ void PresentationCommon::SourceTexture(Draw::Texture *texture, int bufferWidth, 
 
 void PresentationCommon::SourceFramebuffer(Draw::Framebuffer *fb, int bufferWidth, int bufferHeight) {
 	// A size change invalidates the previous frame's coordinate mapping.
-	if (bufferWidth != srcWidth_ || bufferHeight != srcHeight_)
+	if (bufferWidth != srcWidth_ || bufferHeight != srcHeight_) {
 		temporalHistoryValid_ = false;
+		taaHistoryValid_ = false;
+	}
 	fb->AddRef();
 
 	DoRelease(srcTexture_);
@@ -832,6 +880,24 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 	if (!srcTexture_ && !srcFramebuffer_) {
 		// Presenting blank, no need to run post shaders. But we did compute the output rect.
 		return;
+	}
+
+	// Emit a one-time runtime snapshot so driver/device reports can distinguish
+	// shader quality problems from a missing upscale target or unavailable depth.
+	if (usePostShader && !postShaderDiagnosticsLogged_) {
+		const bool hasDepthAttachment = srcFramebuffer_ && srcFramebuffer_->HasDepthStencil();
+		const bool canSampleDepth = hasDepthAttachment && srcFramebuffer_->MultiSampleLevel() == 0 &&
+			draw_->GetDeviceCaps().textureDepthSupported;
+		INFO_LOG(Log::FrameBuf, "PostFX: internal=%dx%d gameViewport=%dx%d gameFramebuffer=%s depthAttachment=%s depthSampleable=%s",
+			srcWidth_, srcHeight_, (int)rc_.w, (int)rc_.h,
+			srcFramebuffer_ ? "yes" : "no", hasDepthAttachment ? "yes" : "no", canSampleDepth ? "yes" : "no");
+		for (size_t i = 0; i < postShaderInfo_.size(); ++i) {
+			const ShaderInfo &info = postShaderInfo_[i];
+			INFO_LOG(Log::FrameBuf, "PostFX pass %zu: %s outputResolution=%d upscale=%d temporal=%d depth=%d",
+				i, info.section.c_str(), info.outputResolution, info.isUpscalingFilter,
+				info.usePreviousFrame, info.useDepthBuffer);
+		}
+		postShaderDiagnosticsLogged_ = true;
 	}
 
 	// To make buffer updates easier, we use one array of verts.
@@ -931,18 +997,12 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		}
 	}
 
-	// Preserve the previous raw/pre-temporal frame for sampling, and reserve
-	// the other ring slot for the current frame immediately before the temporal pass.
-	Draw::Framebuffer *previousFramebuffer = previousFramebuffers_.empty() ? nullptr : previousFramebuffers_[previousIndex_];
-	Draw::Framebuffer *historyWriteFramebuffer = nullptr;
-	if (!previousFramebuffers_.empty()) {
-		previousIndex_++;
-		if (previousIndex_ >= (int)previousFramebuffers_.size())
-			previousIndex_ = 0;
-		historyWriteFramebuffer = previousFramebuffers_[previousIndex_];
-	}
+	// Motion blur and TAA histories share an index but never share textures.
+	const int historyReadIndex = previousIndex_;
+	const int historyWriteIndex = (previousIndex_ + 1) % 2;
+	bool wroteTemporalHistory = false;
 
-	const auto performShaderPass = [&](const ShaderInfo *shaderInfo, Draw::Framebuffer *postShaderFramebuffer, Draw::Pipeline *postShaderPipeline, int vertsOffset) {
+	const auto performShaderPass = [&](const ShaderInfo *shaderInfo, Draw::Framebuffer *postShaderFramebuffer, Draw::Pipeline *postShaderPipeline, Draw::Framebuffer *previousHistoryFramebuffer, int vertsOffset) {
 		if (postShaderOutput_) {
 			draw_->BindFramebufferAsTexture(postShaderOutput_, 0, Draw::Aspect::COLOR_BIT, 0);
 		} else {
@@ -951,7 +1011,8 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		BindSource(1, false);
 		Draw::SamplerState *sampler2 = nullptr;
 		if (shaderInfo->usePreviousFrame) {
-			draw_->BindFramebufferAsTexture(previousFramebuffer, 2, Draw::Aspect::COLOR_BIT, 0);
+			_assert_(previousHistoryFramebuffer);
+			draw_->BindFramebufferAsTexture(previousHistoryFramebuffer, 2, Draw::Aspect::COLOR_BIT, 0);
 			sampler2 = samplerLinear_;
 		} else if (shaderInfo->useDepthBuffer) {
 			if (srcFramebuffer_ && srcFramebuffer_->HasDepthStencil() && srcFramebuffer_->MultiSampleLevel() == 0 && draw_->GetDeviceCaps().textureDepthSupported) {
@@ -977,7 +1038,13 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		draw_->BindPipeline(postShaderPipeline);
 		draw_->UpdateDynamicUniformBuffer(&uniforms, sizeof(uniforms));
 
-		Draw::SamplerState *sampler = useNearest || shaderInfo->isUpscalingFilter ? samplerNearest_ : samplerLinear_;
+		// Output-resolution and temporal passes need fractional sampling even
+		// when the PSP display setting requests nearest for ordinary presentation.
+		// This includes Motion Blur, FXAA and screen-edge effects, not only shaders
+		// explicitly classified as upscalers.
+		const bool requiresLinearSampling = shaderInfo->isUpscalingFilter ||
+			shaderInfo->outputResolution || shaderInfo->usePreviousFrame;
+		Draw::SamplerState *sampler = (useNearest && !requiresLinearSampling) ? samplerNearest_ : samplerLinear_;
 		draw_->BindSamplerStates(0, 1, &sampler);
 		draw_->BindSamplerStates(1, 1, &sampler);
 		if (sampler2)
@@ -1008,55 +1075,65 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 
 		draw_->UpdateBuffer(vdata_, (const uint8_t *)verts, 0, sizeof(verts), Draw::UPDATE_DISCARD);
 
+		const auto copyHistoryFrame = [&](Draw::Framebuffer *historyTarget, Draw::Framebuffer *sourceFramebuffer) {
+			int historyWidth = 0;
+			int historyHeight = 0;
+			draw_->GetFramebufferDimensions(historyTarget, &historyWidth, &historyHeight);
+			draw_->BindFramebufferAsRenderTarget(historyTarget,
+				{Draw::RPAction::CLEAR, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostFXFrameHistory");
+			draw_->SetViewport({0.0f, 0.0f, (float)historyWidth, (float)historyHeight, 0.0f, 1.0f});
+			draw_->SetScissorRect(0, 0, historyWidth, historyHeight);
+
+			Draw::VsTexColUB copyUniforms{};
+			const Lin::Matrix4x4 identity = Lin::Matrix4x4::identity();
+			memcpy(copyUniforms.WorldViewProj, identity.m, sizeof(copyUniforms.WorldViewProj));
+			draw_->BindPipeline(texColor_);
+			draw_->UpdateDynamicUniformBuffer(&copyUniforms, sizeof(copyUniforms));
+			if (sourceFramebuffer) {
+				draw_->BindFramebufferAsTexture(sourceFramebuffer, 0, Draw::Aspect::COLOR_BIT, 0);
+			} else {
+				BindSource(0, false);
+			}
+			draw_->BindSamplerStates(0, 1, &samplerLinear_);
+			draw_->BindVertexBuffer(vdata_, postVertsOffset);
+			draw_->Draw(4, 0);
+		};
+
 		for (size_t i = 0; i < postShaderFramebuffers_.size(); ++i) {
 			Draw::Pipeline *postShaderPipeline = postShaderPipelines_[i];
 			const ShaderInfo *shaderInfo = &postShaderInfo_[i];
 			Draw::Framebuffer *postShaderFramebuffer = postShaderFramebuffers_[i];
-
-			// Capture the input to the temporal pass before it changes the image.
-			// If spatial filters (for example EASU/GSR) ran before TAA, preserve
-			// their output at the same resolution instead of mixing it with raw input.
-			if (shaderInfo->usePreviousFrame && historyWriteFramebuffer) {
-				int historyWidth = 0;
-				int historyHeight = 0;
-				draw_->GetFramebufferDimensions(historyWriteFramebuffer, &historyWidth, &historyHeight);
-				draw_->BindFramebufferAsRenderTarget(historyWriteFramebuffer,
-					{Draw::RPAction::CLEAR, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostFXFrameHistory");
-				draw_->SetViewport({0.0f, 0.0f, (float)historyWidth, (float)historyHeight, 0.0f, 1.0f});
-				draw_->SetScissorRect(0, 0, historyWidth, historyHeight);
-
-				Draw::VsTexColUB copyUniforms{};
-				const Lin::Matrix4x4 identity = Lin::Matrix4x4::identity();
-				memcpy(copyUniforms.WorldViewProj, identity.m, sizeof(copyUniforms.WorldViewProj));
-				draw_->BindPipeline(texColor_);
-				draw_->UpdateDynamicUniformBuffer(&copyUniforms, sizeof(copyUniforms));
-				if (postShaderOutput_) {
-					draw_->BindFramebufferAsTexture(postShaderOutput_, 0, Draw::Aspect::COLOR_BIT, 0);
-				} else {
-					BindSource(0, false);
-				}
-				draw_->BindSamplerStates(0, 1, &samplerLinear_);
-				draw_->BindVertexBuffer(vdata_, postVertsOffset);
-				draw_->Draw(4, 0);
+			const bool resolvedTAAHistory = shaderInfo->section == "TAAImageOnly";
+			Draw::Framebuffer *historyReadFramebuffer = nullptr;
+			Draw::Framebuffer *historyWriteFramebuffer = nullptr;
+			if (shaderInfo->usePreviousFrame) {
+				auto &historyFrames = resolvedTAAHistory ? taaHistoryFramebuffers_ : previousFramebuffers_;
+				_assert_(historyFrames.size() == 2);
+				historyReadFramebuffer = historyFrames[historyReadIndex];
+				historyWriteFramebuffer = historyFrames[historyWriteIndex];
+				if (!resolvedTAAHistory)
+					copyHistoryFrame(historyWriteFramebuffer, postShaderOutput_);
 			}
 
 			draw_->BindFramebufferAsRenderTarget(postShaderFramebuffer,
 				{Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostShader");
 
-			// Pick vertices 8-11 for the first pass.
 			int vertOffset = i == 0 ? (int)sizeof(Vertex) * 8 : (int)sizeof(Vertex) * 4;
-			performShaderPass(shaderInfo, postShaderFramebuffer, postShaderPipeline, vertOffset);
+			performShaderPass(shaderInfo, postShaderFramebuffer, postShaderPipeline, historyReadFramebuffer, vertOffset);
 			if (shaderInfo->usePreviousFrame) {
-				// This frame will be available as history starting next frame.
-				temporalHistoryValid_ = true;
+				if (resolvedTAAHistory) {
+					copyHistoryFrame(historyWriteFramebuffer, postShaderFramebuffer);
+					draw_->BindFramebufferAsRenderTarget(postShaderFramebuffer,
+						{Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE, Draw::RPAction::DONT_CARE}, "PostShader");
+					taaHistoryValid_ = true;
+				} else {
+					temporalHistoryValid_ = true;
+				}
+				wroteTemporalHistory = true;
 			}
 		}
-
-		if (isFinalAtOutputResolution && postShaderInfo_.back().isUpscalingFilter) {
-			useNearest = true;
-			// CopyToOutput runs the final pass, and picks its sampler from these.
-			outputFlags_ |= OutputFlags::NEAREST;
-		}
+		if (wroteTemporalHistory)
+			previousIndex_ = historyWriteIndex;
 	} else {
 		// Only need to update the first four verts, the rest are unused.
 		draw_->UpdateBuffer(vdata_, (const uint8_t *)verts, 0, postVertsOffset, Draw::UPDATE_DISCARD);
@@ -1301,7 +1378,9 @@ void PresentationCommon::CopyToOutput(const DisplayLayoutConfig &config) {
 
 	draw_->BindVertexBuffer(vdata_, 0);
 
-	Draw::SamplerState *sampler = useNearest ? samplerNearest_ : samplerLinear_;
+	const bool finalPostFXAtOutputResolution = usePostShader && !postShaderInfo_.empty() &&
+		postShaderInfo_.back().outputResolution;
+	Draw::SamplerState *sampler = (useNearest && !finalPostFXAtOutputResolution) ? samplerNearest_ : samplerLinear_;
 	draw_->BindSamplerStates(0, 1, &sampler);
 	draw_->BindSamplerStates(1, 1, &sampler);
 
@@ -1350,7 +1429,10 @@ void PresentationCommon::CalculateRenderResolution(const DisplayLayoutConfig &co
 		shaderInfo = GetFullPostShadersChain(g_Config.vPostShaderNames);
 	}
 
-	bool firstIsUpscalingFilter = shaderInfo.empty() ? false : shaderInfo.front()->isUpscalingFilter;
+	bool hasUpscalingFilter = false;
+	for (const ShaderInfo *info : shaderInfo) {
+		hasUpscalingFilter = hasUpscalingFilter || info->isUpscalingFilter;
+	}
 	int firstSSAAFilterLevel = shaderInfo.empty() ? 0 : shaderInfo.front()->SSAAFilterLevel;
 
 	// Auto mode may render at native resolution when the first shader is an upscaler.
@@ -1367,14 +1449,14 @@ void PresentationCommon::CalculateRenderResolution(const DisplayLayoutConfig &co
 		if (firstSSAAFilterLevel >= 2)
 			zoom *= firstSSAAFilterLevel;
 	}
-	if (zoom <= 1 || (firstIsUpscalingFilter && autoResolution))
+	// A depth/AO pass may be reordered ahead of an upscaler. In auto mode,
+	// any upscaler in the full chain requires a native-resolution game input.
+	// Explicit user-selected internal resolutions remain authoritative.
+	if (zoom <= 1 || (hasUpscalingFilter && autoResolution))
 		zoom = 1;
 
 	if (upscaling) {
-		*upscaling = firstIsUpscalingFilter;
-		for (auto &info : shaderInfo) {
-			*upscaling = *upscaling || info->isUpscalingFilter;
-		}
+		*upscaling = hasUpscalingFilter;
 	}
 	if (ssaa) {
 		*ssaa = firstSSAAFilterLevel >= 2;

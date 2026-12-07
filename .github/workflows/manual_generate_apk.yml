@@ -1,4 +1,5 @@
 name: Manual Generate Android APK
+# This branch builds the experimental presentation-effects patch set.
 
 on:
   push:
@@ -6,6 +7,7 @@ on:
       - main
       - postfx-engine-optical-flow-20261206
       - motion-blur-lk-smooth-20261207
+      - postfx-upscale-ao-motion-controls-20261207
 
   workflow_dispatch:
     inputs:
@@ -22,7 +24,7 @@ on:
           - LegacyOptimized
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -85,7 +87,7 @@ jobs:
           echo "Commits desde a tag: $COUNT"
           echo "versionCode previsto: $CODE"
 
-      - name: Validate post-processing shaders (OpenGL ES + Vulkan), including optical-flow blur
+      - name: Validate post-processing shaders (OpenGL ES + Vulkan), including temporal and depth effects
         shell: bash
         run: |
           set -euo pipefail
@@ -162,10 +164,21 @@ jobs:
           echo "===== APKs GERADOS ====="
           ls -lh ppsspp/
 
+          echo "===== VALIDANDO APKs E HASHES ====="
+          for APK in ppsspp/*.apk; do
+            unzip -tq "$APK"
+          done
+          sha256sum ppsspp/*.apk > ppsspp/SHA256SUMS.txt
+          cat ppsspp/SHA256SUMS.txt
+
+      # The Actions artifact is the single delivery path: it contains the APK and checksum.
+      # Do not publish a release here; gh can resolve the upstream PPSSPP remote and fail against the wrong repo.
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-build
-          path: ppsspp/*.apk
+          path: |
+            ppsspp/*.apk
+            ppsspp/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

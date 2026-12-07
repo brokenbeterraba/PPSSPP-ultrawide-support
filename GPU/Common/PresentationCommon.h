@@ -35,9 +35,14 @@ struct PostShaderUniforms {
 	float time[4];
 	float timeDelta[4];
 	float setting[4];
-	float video; float pad[3];
+	// Keep these packed as std140/HLSL scalar members: byte offsets 64, 68, 72.
+	float video;
 	float vr;
-	// Used on Direct3D9.
+	// Depth mode: 0=unavailable, 1=near at low depth, 2=near at high depth.
+	float depthMode;
+	float uniformBlockPad;
+	// Preserve the legacy Direct3D9 half-pixel offset after the uniform block.
+	float legacyPad;
 	float gl_HalfPixel[4];
 };
 
@@ -231,12 +236,15 @@ protected:
 	std::vector<Draw::Framebuffer *> postShaderFramebuffers_;
 	std::vector<ShaderInfo> postShaderInfo_;
 	std::vector<Draw::Framebuffer *> previousFramebuffers_;
-	
+	std::vector<Draw::Framebuffer *> taaHistoryFramebuffers_;
+
 	Draw::Pipeline *stereoPipeline_ = nullptr;
 	ShaderInfo *stereoShaderInfo_ = nullptr;
 
 	int previousIndex_ = 0;
 	bool temporalHistoryValid_ = false;
+	bool taaHistoryValid_ = false;
+	bool postShaderDiagnosticsLogged_ = false;
 	PostShaderUniforms previousUniforms_{};
 
 	Draw::Texture *srcTexture_ = nullptr;

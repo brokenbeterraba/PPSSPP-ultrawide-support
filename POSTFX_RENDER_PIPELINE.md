@@ -1,30 +1,57 @@
-# Render pipeline and screen-space effects
+# PPSSPP post-processing pipeline
 
-## Output location
+## Where effects run
 
-The effects run inside PPSSPP's presentation path, on the game image before the foreground overlay and PPSSPP-owned UI are composed. This avoids capturing or filtering the Android screen and keeps menus outside the effect path. In-game menus that are part of the PSP framebuffer are naturally included.
+Effects run inside PPSSPP's presentation path on the PSP game image, before PPSSPP's foreground overlay and UI are composed. This is not an Android screen-capture overlay. In-game HUD elements that belong to the PSP framebuffer are included.
 
-## Independent filters
+## Effect ordering and coexistence
 
-- **FSR-EASU**: spatial upscaler. Input dimensions come from `u_texelDelta`; output viewport dimensions come from `u_pixelDelta`.
-- **Snapdragon GSR 1**: Qualcomm's single-pass, 12-tap Lanczos-like edge-adaptive spatial upscaler. The GLSL ES 1.00 compatibility shader replaces `textureGather` with four regular texture samples so it can pass through PPSSPP's post-shader translator. Qualcomm's BSD-3-Clause notice is in `licenses/Snapdragon-GSR1-BSD-3-Clause.txt`.
-- **FSR-RCAS**: the AMD RCAS 5-tap robust contrast-adaptive sharpening pass, now ported from the official `ffx_fsr1.h` 32-bit implementation to GLSL ES 1.00. It does not scale and should be chained after EASU/GSR. Its control is expressed in sharpness-reduction stops.
-- **Temporal AA (screen-space)**: a history resolve with 3x3 neighborhood clipping and luminance-based rejection. It is deliberately separate from motion blur.
-- **Motion Blur (Lucas-Kanade smooth)**: estimates a local 2D motion field from the current and previous raw game frames with a 3x3 Lucas-Kanade least-squares window, solves a regularized flow vector, rejects weak/occluded estimates using texture, residual and warp confidence, then integrates 4-8 samples symmetrically along the estimated local motion direction. Shutter strength and maximum radius are independent controls; radius is measured in output pixels. This removes the old global-angle blur and the flickering raw frame-difference mask. It is still screen-space optical flow, not engine-provided object velocity, so it can struggle with disocclusion, low-texture surfaces and large camera cuts.
-- **Ambient Occlusion (depth-assisted)**: samples the displayed PSP framebuffer depth attachment when the active backend can expose it as a texture, estimates local occlusion from neighboring depth values, and adds a smaller color-crease term. It falls back to color-only cavity shading for RAM-displayed frames or backends without sampleable depth. It is screen-space depth AO, not full GTAO/HBAO, because normals and world-space reconstruction are not supplied.
+Passes are ordered as depth-dependent effects, spatial filters, then temporal filters. TAA and Motion Blur use independent two-frame histories, so both can be selected together. AO and the legacy screen-space shadow approximation read the original game depth attachment when the active backend exposes it as a sampleable, non-multisampled texture.
 
-Only one temporal effect can be active at a time because the current PPSSPP presentation manager owns one two-frame history ring. TAA and Motion Blur are separate choices; selecting both does not create a combined preset. Spatial filters such as AO and EASU/RCAS can be chained before the selected temporal effect.
+## Temporal AA
 
-## Temporal limitations
+The current TAA path reconstructs with a compact four-fetch Catmull-Rom approximation, applies an edge-directed spatial smoothing pass, clips previous history against a 3x3 current-frame neighborhood in output-pixel space and rejects history using luminance/chroma difference.
 
-The current PPSSPP final-image interface does not provide camera jitter or a complete motion-vector buffer to presentation shaders. As a result, the TAA filter in this branch is an image-space temporal stabilizer, not a full motion-vector TAA implementation. It clips history to current neighborhood colors to reduce trails, but moving objects can still ghost. A true high-quality TAA would require injecting per-frame subpixel jitter before game rendering and supplying motion vectors or a reliable reprojection stage. The AO pass can sample source-frame depth when available, but it does not receive normals or world-space reconstruction data.
+**Important limitation:** this remains TAAU-lite. The final-image presentation stage does not provide per-frame camera projection jitter or reliable per-object motion vectors. Without subpixel jitter, repeated static frames do not contain new geometric coverage samples, so history accumulation alone cannot remove all static polygon-edge aliasing. The spatial edge filter is a practical mitigation, not a substitute for full TAA. A true solution needs jitter injection and motion/reprojection data earlier in the GE render pipeline.
 
-MakeUp Ultra Fast's motion blur, temporal AA and AO implementations were inspected as references. Its motion blur integrates samples along a velocity vector and uses depth to protect the hand/foreground; its TAA clips history to a current-frame neighborhood. PPSSPP's final-image path does not expose engine motion vectors or object IDs, so this branch estimates local optical flow from two color frames instead. CShade's hierarchical Lucas-Kanade pipeline was also studied for its motion estimation, temporal smoothing, frame-rate-aware blur and debug views. This branch uses a compact single-pass 3x3 Lucas-Kanade approximation rather than copying either project's shader source. MakeUp Ultra Fast is LGPL-3.0-or-later; CShade is BSD-3-Clause. Their code is not copied into this implementation. MakeUp informed the sample-along-velocity approach; CShade informed the optical-flow and confidence approach.
+## FXAA Edge
+
+FXAA Edge estimates the local luma edge normal, then filters along the perpendicular edge tangent. It uses the output-pixel delta because it is an output-resolution pass. This corrects the earlier shader's tendency to sample directly across the edge normal, which could soften the wrong direction.
+
+## Screen Edge Blur
+
+Screen Edge Blur uses a gradual edge mask and a multi-radius weighted blur kernel. It changes sharpness, not brightness; it is not a dark vignette. The radius is measured in output pixels and the falloff controls how gradually the effect enters the edges.
+
+## Motion Blur
+
+The active Motion Blur remains the earlier frame-difference mask plus global directional eight-tap blur. The Lucas-Kanade experiment is not used. The existing controls retain their meanings: radius in output pixels, direction in degrees and strength. This remains a lightweight global approximation, not per-object velocity blur. Camera pitch/roll and objects moving in different directions cannot be reconstructed reliably from a single global angle. A proper per-object implementation needs motion vectors or a robust optical-flow stage, both of which are separate, higher-cost work.
+
+## Ambient Occlusion
+
+AO now has a direct 0..1 opacity control so the user can lower total darkening independently of radius and edge-darkness gain. The defaults are based on the user's preferred values: opacity 0.35, radius 9.88, cavity threshold 0.001 and edge darkness 2.92. Depth AO uses a small bilateral smoothing step: neighboring occlusion is averaged only when nearby depth values are similar, limiting blur bleed across walls and object silhouettes. The color-only fallback remains a cavity approximation, not physically correct SSAO.
+
+## Shadow mapping research
+
+The previous screen-space shadow shader is retained only as the legacy Speed approximation. It is not a true 3D shadow system and must not be presented as equivalent to MakeUp's shadow maps.
+
+The MakeUp Ultra Fast source uses a dedicated shadow geometry pass. Its shadow vertex shader consumes engine-provided shadow projection/model-view matrices and per-entity metadata; its fragment shader writes the caster geometry into a shadow target. The lighting/deferred stage later samples that target. This relies on Minecraft/Iris/OptiFine interfaces that PPSSPP does not expose directly.
+
+PPSSPP's PSP GE does have a transform-and-lighting stage with world, view and projection matrices, fixed-function lighting and a through mode that bypasses transform/lighting. However, this information is handled during GE draw processing. The presentation stage used by these post effects receives a color framebuffer and, on supported backends, its depth attachment; it does not receive each object's geometry, transform, material category or caster/receiver classification.
+
+A robust shadow-map implementation therefore requires an earlier GE integration:
+1. Capture/replay eligible geometry using the same vertex data, skinning and transforms as the original draw.
+2. Render a depth-only shadow map from a configurable directional light; initially support one cascade and one manual light direction.
+3. Reconstruct or carry receiver coordinates so the scene depth can be compared against that shadow map.
+4. Add cascade splitting for longer view distances after a stable single-map path works.
+5. Add PCF for baseline filtering, then PCSS for contact-hardening softness. VSM/EVSM are alternatives but require moment render targets and filtering, and need checks for light bleeding.
+6. Expose light direction, shadow-map center/coverage, distance, map resolution, bias, softness/light size, strength and opacity. Clamp resolution to device limits and a memory budget.
+
+An 8192x8192 32-bit depth image alone is about 256 MiB before additional buffers or multiple cascades; mobile devices may not support that texture size or memory budget. The UI may offer a 64-to-8192 target range only after the renderer can safely clamp to the actual device capability. 8K must remain an optional high-end setting, not a mobile guarantee.
 
 ## Internal and output resolution
 
-Manual internal resolution is respected when an upscaler is enabled, including when a spatial filter precedes it. The render-resolution calculation only falls back to native 1x for an automatically selected resolution with a leading upscaler; explicit 2x/3x/4x selections remain intact. The post-shader builder no longer forces a preceding pass back to native 1x. EASU receives the real destination viewport size instead of incorrectly reusing source dimensions. GSR1's output coordinates are also declared before first use.
+Manual internal resolution (1x/2x/3x/4x) remains authoritative. Output-resolution reconstruction passes use source dimensions from u_texelDelta and destination viewport dimensions from u_pixelDelta. Upscalers use linear sampling; nearest sampling on an upscaler was a likely source of the previously reported pixelation.
 
 ## Validation
 
-The CI now runs glslangValidator against the six selectable screen-space filters in GLSL ES 1.00 and against a Vulkan GLSL 4.50 translation matching PPSSPP's line-based converter, linking each fragment shader with the standard fullscreen vertex shader. Android APK compilation then verifies C++ integration and packaging. This catches portable shader syntax and translation errors, but does not prove that every mobile driver accepts the shaders; runtime logs and on-device visual tests are still required.
+CI validates every selectable custom shader as GLSL ES 1.00 and as the Vulkan GLSL 4.50 translation, then builds and packages the Android APK and checksum. This catches shader syntax, C++ integration and packaging errors. It does not prove runtime depth-texture availability or visual quality on a physical GPU; those require on-device testing.

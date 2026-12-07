@@ -384,18 +384,17 @@ const std::vector<TextureShaderInfo> &GetAllTextureShaderInfo() {
 }
 
 void FixPostShaderOrder(std::vector<std::string> *names) {
-	// Depth-dependent passes run before spatial upscalers so their color and
-	// depth inputs share the original game-render resolution.
-	// The presentation path owns one raw-frame history ring, so only one
-	// temporal effect is allowed and it always runs last.
+	// Run depth-dependent effects on the original game framebuffer, then spatial
+	// reconstruction, then temporal effects. TAA and frame-difference blur use
+	// independent history buffers in PresentationCommon.
 	std::vector<std::string> depthShaders;
 	std::vector<std::string> spatialShaders;
-	std::string previousFrameShader;
+	std::vector<std::string> temporalShaders;
 
 	for (auto iter = names->begin(); iter != names->end();) {
 		const ShaderInfo *info = GetPostShaderInfo(*iter);
 		if (info && info->usePreviousFrame) {
-			previousFrameShader = *iter;
+			temporalShaders.push_back(*iter);
 			iter = names->erase(iter);
 		} else if (info && info->useDepthBuffer) {
 			depthShaders.push_back(*iter);
@@ -408,7 +407,5 @@ void FixPostShaderOrder(std::vector<std::string> *names) {
 
 	names->insert(names->end(), depthShaders.begin(), depthShaders.end());
 	names->insert(names->end(), spatialShaders.begin(), spatialShaders.end());
-	if (!previousFrameShader.empty()) {
-		names->push_back(previousFrameShader);
-	}
+	names->insert(names->end(), temporalShaders.begin(), temporalShaders.end());
 }
