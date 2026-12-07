@@ -100,8 +100,11 @@ void main() {
   for (int y = -1; y <= 1; ++y) {
     for (int x = -1; x <= 1; ++x) {
       vec2 offset = vec2(float(x), float(y)) * u_pixelDelta;
-      vec3 sampleColor = RGBToYCoCg(texture2D(sampler0,
-        clamp(uv + offset, vec2(0.001), vec2(0.999))).rgb);
+      // Reconstruct each neighboring output pixel too. Sampling sampler0
+      // directly at u_pixelDelta would collapse the neighborhood when the
+      // source resolution is below the display resolution.
+      vec3 sampleColor = RGBToYCoCg(SampleCatmullRom(
+        clamp(uv + offset, vec2(0.001), vec2(0.999))));
       neighborhoodMin = min(neighborhoodMin, sampleColor);
       neighborhoodMax = max(neighborhoodMax, sampleColor);
     }
