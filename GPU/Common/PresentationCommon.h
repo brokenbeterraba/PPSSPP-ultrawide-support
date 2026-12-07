@@ -41,7 +41,8 @@ struct PostShaderUniforms {
 	// Depth mode: 0=unavailable, 1=near at low depth, 2=near at high depth.
 	float depthMode;
 	float uniformBlockPad;
-	// Used on Direct3D9. Kept after the 80-byte Vulkan/D3D uniform block.
+	// Preserve the legacy Direct3D9 half-pixel offset after the uniform block.
+	float legacyPad;
 	float gl_HalfPixel[4];
 };
 

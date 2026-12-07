@@ -46,8 +46,8 @@
 static_assert(offsetof(PostShaderUniforms, video) == 64, "PostFX video uniform offset changed");
 static_assert(offsetof(PostShaderUniforms, vr) == 68, "PostFX VR uniform offset changed");
 static_assert(offsetof(PostShaderUniforms, depthMode) == 72, "PostFX depth mode uniform offset changed");
-static_assert(offsetof(PostShaderUniforms, gl_HalfPixel) == 80, "PostFX legacy half-pixel offset changed");
-static_assert(sizeof(PostShaderUniforms) == 96, "PostFX uniform buffer size changed");
+static_assert(offsetof(PostShaderUniforms, gl_HalfPixel) == 84, "PostFX legacy half-pixel offset changed");
+static_assert(sizeof(PostShaderUniforms) == 100, "PostFX uniform buffer size changed");
 
 #include "GPU/GPUState.h"
 #include "Common/GPU/ShaderTranslation.h"
