@@ -1,4 +1,6 @@
-// Natural-looking edge AA for the presented game image.
+// Edge-aware FXAA pass for the presented game image.
+// Samples along the detected edge tangent to reduce stair-stepping without
+// indiscriminately blending across the edge.
 #ifdef GL_ES
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -7,32 +9,71 @@ precision mediump float;
 #endif
 precision mediump int;
 #endif
+
 uniform sampler2D sampler0;
 uniform vec2 u_pixelDelta;
 uniform vec4 u_setting;  // x=edge threshold, y=blend amount.
 varying vec2 v_texcoord0;
-float Luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+float Luma(vec3 c) {
+  return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+vec3 SampleClamped(vec2 uv) {
+  return texture2D(sampler0, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+}
+
 void main() {
   vec2 uv = v_texcoord0.xy;
-  vec3 center = texture2D(sampler0, uv).rgb;
   vec2 px = u_pixelDelta;
-  float lumaC = Luma(center);
-  float lumaN = Luma(texture2D(sampler0, uv + vec2(0.0, -px.y)).rgb);
-  float lumaS = Luma(texture2D(sampler0, uv + vec2(0.0,  px.y)).rgb);
-  float lumaW = Luma(texture2D(sampler0, uv + vec2(-px.x, 0.0)).rgb);
-  float lumaE = Luma(texture2D(sampler0, uv + vec2( px.x, 0.0)).rgb);
-  float low = min(lumaC, min(min(lumaN, lumaS), min(lumaW, lumaE)));
-  float high = max(lumaC, max(max(lumaN, lumaS), max(lumaW, lumaE)));
+  vec3 center = SampleClamped(uv);
+
+  vec3 north = SampleClamped(uv + vec2(0.0, -px.y));
+  vec3 south = SampleClamped(uv + vec2(0.0,  px.y));
+  vec3 west  = SampleClamped(uv + vec2(-px.x, 0.0));
+  vec3 east  = SampleClamped(uv + vec2( px.x, 0.0));
+  vec3 nw = SampleClamped(uv + vec2(-px.x, -px.y));
+  vec3 ne = SampleClamped(uv + vec2( px.x, -px.y));
+  vec3 sw = SampleClamped(uv + vec2(-px.x,  px.y));
+  vec3 se = SampleClamped(uv + vec2( px.x,  px.y));
+
+  float lc = Luma(center);
+  float ln = Luma(north);
+  float ls = Luma(south);
+  float lw = Luma(west);
+  float le = Luma(east);
+  float lnw = Luma(nw);
+  float lne = Luma(ne);
+  float lsw = Luma(sw);
+  float lse = Luma(se);
+
+  float low = min(lc, min(min(ln, ls), min(min(lw, le), min(min(lnw, lne), min(lsw, lse))));
+  float high = max(lc, max(max(ln, ls), max(max(lw, le), max(max(lnw, lne), max(lsw, lse))));
+  float contrast = high - low;
   float threshold = clamp(u_setting.x, 0.002, 0.20);
-  float edge = smoothstep(threshold, threshold * 2.5, high - low);
-  if (edge < 0.001) {
+  float edge = smoothstep(threshold, threshold * 2.5 + 0.001, contrast);
+
+  if (edge < 0.001 || u_setting.y <= 0.001) {
     gl_FragColor = vec4(center, 1.0);
     return;
   }
-  vec2 gradient = vec2(lumaE - lumaW, lumaS - lumaN);
-  vec2 direction = gradient / max(length(gradient), 0.0001);
-  vec3 a = texture2D(sampler0, uv - direction * px * 0.5).rgb;
-  vec3 b = texture2D(sampler0, uv + direction * px * 0.5).rgb;
-  vec3 filtered = (a + center * 2.0 + b) * 0.25;
-  gl_FragColor = vec4(mix(center, filtered, clamp(u_setting.y, 0.0, 1.0) * edge), 1.0);
+
+  // The luma gradient is the edge normal; filtering along its perpendicular
+  // follows the jagged contour instead of smearing directly across it.
+  vec2 gradient = vec2(le - lw, ls - ln);
+  vec2 tangent = vec2(-gradient.y, gradient.x);
+  float tangentLength = length(tangent);
+  tangent = tangentLength > 0.0001 ? tangent / tangentLength : vec2(1.0, 0.0);
+
+  vec3 nearA = SampleClamped(uv + tangent * px * 0.5);
+  vec3 nearB = SampleClamped(uv - tangent * px * 0.5);
+  vec3 farA = SampleClamped(uv + tangent * px * 1.5);
+  vec3 farB = SampleClamped(uv - tangent * px * 1.5);
+
+  vec3 edgeFiltered = (nearA + nearB) * 0.35 + (farA + farB) * 0.15;
+  float averageLuma = (ln + ls + lw + le + lnw + lne + lsw + lse) * 0.125;
+  float subpixel = clamp(abs(averageLuma - lc) / max(contrast, 0.001), 0.0, 1.0);
+  float blend = clamp(u_setting.y, 0.0, 1.0) * edge * mix(0.35, 1.0, subpixel);
+
+  gl_FragColor = vec4(mix(center, edgeFiltered, blend), 1.0);
 }
