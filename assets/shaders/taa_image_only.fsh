@@ -1,8 +1,7 @@
 // Image-space TAA/upscale resolve for PPSSPP's final-image presentation path.
-// Four bilinear samples form a compact Catmull-Rom spatial reconstruction when
-// input and output sizes differ. A clipped recursive history then stabilizes it.
-// This is TAAU-lite: PPSSPP's final-image path has no camera jitter or object motion vectors.
-
+// Catmull-Rom reconstruction and clipped history are combined with a light
+// edge-directed spatial AA filter. No camera jitter/object motion vectors are
+// available here, so this remains TAAU-lite rather than full geometry TAA.
 #ifdef GL_ES
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -12,10 +11,10 @@ precision mediump float;
 precision mediump int;
 #endif
 
-uniform sampler2D sampler0;  // Current internal-resolution image or prior spatial upscale.
-uniform sampler2D sampler2;  // Previous resolved TAA output at display resolution.
-uniform vec2 u_texelDelta;    // Inverse source dimensions.
-uniform vec2 u_pixelDelta;    // Inverse output viewport dimensions.
+uniform sampler2D sampler0;
+uniform sampler2D sampler2;
+uniform vec2 u_texelDelta;
+uniform vec2 u_pixelDelta;
 uniform vec4 u_setting;       // x=history weight, y=clip expansion, z=history rejection, w=history valid.
 varying vec2 v_texcoord0;
 
@@ -42,8 +41,6 @@ vec4 CatmullRomWeights(float t) {
   );
 }
 
-// Approximate a 4x4 Catmull-Rom kernel with four bilinear hardware samples.
-// This substantially improves on a nearest/bilinear stretch without 16 fetches.
 vec3 SampleCatmullRom(vec2 uv) {
   vec2 sourcePosition = uv / u_texelDelta - vec2(0.5);
   vec2 base = floor(sourcePosition);
@@ -78,31 +75,56 @@ vec3 SampleCatmullRom(vec2 uv) {
     s01 * (wx01 * wy23) +
     s11 * (wx23 * wy23);
 
-  // Bound Catmull-Rom ringing to the actual colors sampled by the four taps.
   vec3 localMin = min(min(s00, s10), min(s01, s11));
   vec3 localMax = max(max(s00, s10), max(s01, s11));
   return clamp(reconstructed, localMin, localMax);
 }
 
+vec3 ApplySpatialEdgeAA(vec2 uv, vec3 current) {
+  vec2 px = u_pixelDelta;
+  vec3 north = texture2D(sampler0, clamp(uv + vec2(0.0, -px.y), vec2(0.001), vec2(0.999))).rgb;
+  vec3 south = texture2D(sampler0, clamp(uv + vec2(0.0,  px.y), vec2(0.001), vec2(0.999))).rgb;
+  vec3 west = texture2D(sampler0, clamp(uv + vec2(-px.x, 0.0), vec2(0.001), vec2(0.999))).rgb;
+  vec3 east = texture2D(sampler0, clamp(uv + vec2( px.x, 0.0), vec2(0.001), vec2(0.999))).rgb;
+
+  float lc = dot(current, vec3(0.299, 0.587, 0.114));
+  float ln = dot(north, vec3(0.299, 0.587, 0.114));
+  float ls = dot(south, vec3(0.299, 0.587, 0.114));
+  float lw = dot(west, vec3(0.299, 0.587, 0.114));
+  float le = dot(east, vec3(0.299, 0.587, 0.114));
+  float low = min(lc, min(min(ln, ls), min(lw, le)));
+  float high = max(lc, max(max(ln, ls), max(lw, le)));
+  float edge = smoothstep(0.025, 0.16, high - low);
+  if (edge < 0.001)
+    return current;
+
+  vec2 gradient = vec2(le - lw, ls - ln);
+  vec2 tangent = vec2(-gradient.y, gradient.x);
+  float tangentLength = length(tangent);
+  tangent = tangentLength > 0.0001 ? tangent / tangentLength : vec2(1.0, 0.0);
+
+  vec3 a = texture2D(sampler0, clamp(uv + tangent * px * 0.5, vec2(0.001), vec2(0.999))).rgb;
+  vec3 b = texture2D(sampler0, clamp(uv - tangent * px * 0.5, vec2(0.001), vec2(0.999))).rgb;
+  vec3 c = texture2D(sampler0, clamp(uv + tangent * px * 1.0, vec2(0.001), vec2(0.999))).rgb;
+  vec3 d = texture2D(sampler0, clamp(uv - tangent * px * 1.0, vec2(0.001), vec2(0.999))).rgb;
+  vec3 edgeAverage = (a + b) * 0.35 + (c + d) * 0.15;
+  return mix(current, edgeAverage, edge * 0.28);
+}
+
 void main() {
   vec2 uv = v_texcoord0.xy;
-  vec3 current = SampleCatmullRom(uv);
+  vec3 current = ApplySpatialEdgeAA(uv, SampleCatmullRom(uv));
 
   if (u_setting.w < 0.5) {
     gl_FragColor = vec4(current, 1.0);
     return;
   }
 
-  // The history and resolve target are output-sized, so clip history against
-  // the current image in output-pixel space even when sampler0 is lower-res.
   vec3 neighborhoodMin = RGBToYCoCg(current);
   vec3 neighborhoodMax = neighborhoodMin;
   for (int y = -1; y <= 1; ++y) {
     for (int x = -1; x <= 1; ++x) {
       vec2 offset = vec2(float(x), float(y)) * u_pixelDelta;
-      // sampler0 is linearly filtered and the offsets are in output pixels.
-      // This approximates the resolved neighborhood without running the
-      // four-fetch Catmull-Rom reconstruction nine additional times per pixel.
       vec3 sampleColor = RGBToYCoCg(texture2D(sampler0,
         clamp(uv + offset, vec2(0.001), vec2(0.999))).rgb);
       neighborhoodMin = min(neighborhoodMin, sampleColor);
