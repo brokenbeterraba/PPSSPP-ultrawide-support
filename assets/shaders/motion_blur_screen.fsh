@@ -110,9 +110,9 @@ void main() {
   vec2 uv = v_texcoord0.xy;
   vec3 center = CurrentAt(uv);
 
-  float shutter = clamp(u_setting.x, 0.0, 1.5);
-  float maxRadius = clamp(u_setting.y, 0.0, 32.0);
-  float sampleCount = clamp(floor(u_setting.z + 0.5), 4.0, 8.0);
+  float shutter = clamp(u_setting.x, 0.0, 6.0);
+  float maxRadius = clamp(u_setting.y, 0.0, 128.0);
+  float sampleCount = clamp(floor(u_setting.z + 0.5), 4.0, 16.0);
   float frameTime = u_timeDelta.x;
 
   if (u_setting.w < 0.5 || shutter < 0.001 || maxRadius < 0.1 ||
@@ -145,7 +145,7 @@ void main() {
   // Symmetric shutter integration around the current sample. More samples
   // produce a smoother cinematic streak and reduce the discrete "stepping"
   // seen in the original 8-tap global-direction blur.
-  for (int i = 0; i < 8; ++i) {
+  for (int i = 0; i < 16; ++i) {
     if (float(i) < sampleCount) {
       float t = (float(i) + 0.5) / sampleCount - 0.5;
       float normalized = abs(t) * 2.0;

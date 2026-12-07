@@ -6,6 +6,7 @@ on:
       - main
       - postfx-engine-optical-flow-20261206
       - motion-blur-lk-smooth-20261207
+      - postfx-upscale-ao-motion-controls-20261207
 
   workflow_dispatch:
     inputs:

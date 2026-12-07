@@ -352,6 +352,10 @@ bool PresentationCommon::UpdatePostShader(const DisplayLayoutConfig &config) {
 	std::vector<const ShaderInfo *> shaderInfo;
 	if (!g_Config.vPostShaderNames.empty()) {
 		ReloadAllPostShaderInfo(draw_);
+		RemoveUnknownPostShaders(&g_Config.vPostShaderNames);
+		// Keep build-time render sizing and runtime pass construction in the same order:
+		// depth effects first, spatial reconstruction next, temporal resolve last.
+		FixPostShaderOrder(&g_Config.vPostShaderNames);
 		shaderInfo = GetFullPostShadersChain(g_Config.vPostShaderNames);
 	}
 
@@ -682,6 +686,7 @@ void PresentationCommon::DestroyDeviceObjects() {
 void PresentationCommon::DestroyPostShader() {
 	usePostShader_ = false;
 	temporalHistoryValid_ = false;
+	postShaderDiagnosticsLogged_ = false;
 	previousIndex_ = 0;
 
 	DoReleaseVector(postShaderPipelines_);
@@ -834,6 +839,24 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		return;
 	}
 
+	// Emit a one-time runtime snapshot so driver/device reports can distinguish
+	// shader quality problems from a missing upscale target or unavailable depth.
+	if (usePostShader && !postShaderDiagnosticsLogged_) {
+		const bool hasDepthAttachment = srcFramebuffer_ && srcFramebuffer_->HasDepthStencil();
+		const bool canSampleDepth = hasDepthAttachment && srcFramebuffer_->MultiSampleLevel() == 0 &&
+			draw_->GetDeviceCaps().textureDepthSupported;
+		INFO_LOG(Log::FrameBuf, "PostFX: input=%dx%d output=%dx%d gameFramebuffer=%s depthAttachment=%s depthSampleable=%s",
+			srcWidth_, srcHeight_, output.pixelWidth, output.pixelHeight,
+			srcFramebuffer_ ? "yes" : "no", hasDepthAttachment ? "yes" : "no", canSampleDepth ? "yes" : "no");
+		for (size_t i = 0; i < postShaderInfo_.size(); ++i) {
+			const ShaderInfo &info = postShaderInfo_[i];
+			INFO_LOG(Log::FrameBuf, "PostFX pass %zu: %s outputResolution=%d upscale=%d temporal=%d depth=%d",
+				i, info.section.c_str(), info.outputResolution, info.isUpscalingFilter,
+				info.usePreviousFrame, info.useDepthBuffer);
+		}
+		postShaderDiagnosticsLogged_ = true;
+	}
+
 	// To make buffer updates easier, we use one array of verts.
 	int postVertsOffset = (int)sizeof(Vertex) * 4;
 
@@ -977,7 +1000,11 @@ void PresentationCommon::RunPostshaderPasses(const DisplayLayoutConfig &config, 
 		draw_->BindPipeline(postShaderPipeline);
 		draw_->UpdateDynamicUniformBuffer(&uniforms, sizeof(uniforms));
 
-		Draw::SamplerState *sampler = useNearest || shaderInfo->isUpscalingFilter ? samplerNearest_ : samplerLinear_;
+		// Temporal resolves need filtered source sampling when mapping a low-res
+		// frame to the output surface. PSP's ordinary nearest flag must not turn
+		// TAA/TAAU input into a blocky nearest-neighbor upscale.
+		Draw::SamplerState *sampler = shaderInfo->usePreviousFrame ? samplerLinear_ :
+			(useNearest || shaderInfo->isUpscalingFilter ? samplerNearest_ : samplerLinear_);
 		draw_->BindSamplerStates(0, 1, &sampler);
 		draw_->BindSamplerStates(1, 1, &sampler);
 		if (sampler2)
@@ -1350,7 +1377,10 @@ void PresentationCommon::CalculateRenderResolution(const DisplayLayoutConfig &co
 		shaderInfo = GetFullPostShadersChain(g_Config.vPostShaderNames);
 	}
 
-	bool firstIsUpscalingFilter = shaderInfo.empty() ? false : shaderInfo.front()->isUpscalingFilter;
+	bool hasUpscalingFilter = false;
+	for (const ShaderInfo *info : shaderInfo) {
+		hasUpscalingFilter = hasUpscalingFilter || info->isUpscalingFilter;
+	}
 	int firstSSAAFilterLevel = shaderInfo.empty() ? 0 : shaderInfo.front()->SSAAFilterLevel;
 
 	// Auto mode may render at native resolution when the first shader is an upscaler.
@@ -1367,14 +1397,14 @@ void PresentationCommon::CalculateRenderResolution(const DisplayLayoutConfig &co
 		if (firstSSAAFilterLevel >= 2)
 			zoom *= firstSSAAFilterLevel;
 	}
-	if (zoom <= 1 || (firstIsUpscalingFilter && autoResolution))
+	// A depth/AO pass may be reordered ahead of an upscaler. In auto mode,
+	// any upscaler in the full chain requires a native-resolution game input.
+	// Explicit user-selected internal resolutions remain authoritative.
+	if (zoom <= 1 || (hasUpscalingFilter && autoResolution))
 		zoom = 1;
 
 	if (upscaling) {
-		*upscaling = firstIsUpscalingFilter;
-		for (auto &info : shaderInfo) {
-			*upscaling = *upscaling || info->isUpscalingFilter;
-		}
+		*upscaling = hasUpscalingFilter;
 	}
 	if (ssaa) {
 		*ssaa = firstSSAAFilterLevel >= 2;

@@ -237,6 +237,7 @@ protected:
 
 	int previousIndex_ = 0;
 	bool temporalHistoryValid_ = false;
+	bool postShaderDiagnosticsLogged_ = false;
 	PostShaderUniforms previousUniforms_{};
 
 	Draw::Texture *srcTexture_ = nullptr;

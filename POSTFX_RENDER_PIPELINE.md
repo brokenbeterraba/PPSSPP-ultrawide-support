@@ -28,3 +28,15 @@ Manual internal resolution is respected when an upscaler is enabled, including w
 ## Validation
 
 The CI now runs glslangValidator against the six selectable screen-space filters in GLSL ES 1.00 and against a Vulkan GLSL 4.50 translation matching PPSSPP's line-based converter, linking each fragment shader with the standard fullscreen vertex shader. Android APK compilation then verifies C++ integration and packaging. This catches portable shader syntax and translation errors, but does not prove that every mobile driver accepts the shaders; runtime logs and on-device visual tests are still required.
+
+
+## December 7 follow-up corrections
+
+- Render-resolution selection now scans the entire chain for spatial upscalers. This matters when depth-based AO is reordered ahead of GSR/FSR: an upscaler later in the chain still requires native-resolution input in automatic mode. Explicit manual internal-resolution choices remain untouched.
+- Runtime pass construction applies the same depth → spatial → temporal ordering used by render-resolution calculation.
+- Temporal passes force linear source sampling instead of inheriting a nearest-neighbor output flag. This allows the current image to be reconstructed at output resolution before temporal history is blended. The current TAA remains image-space only; it still has no camera jitter or engine motion vectors.
+- Snapdragon GSR1 now uses PPSSPP's interpolated source UV directly, matching Qualcomm's source-space coordinate calculation rather than quantizing the UV a second time to an output-pixel grid. Official SGSR1 recommends Edge Sharpness in the 1-2 range and Edge Threshold around 8/255; the settings remain exposed for controlled testing.
+- AO controls have a larger radius and strength range. Depth comparison uses a smaller bias/falloff to make host-depth discontinuities visible; if depth cannot be sampled, a stronger color-cavity approximation remains available. This fallback is not physically correct SSAO.
+- Bicubic, Spline36, and Sharp Bilinear are now tagged as upscaling filters so automatic internal resolution is native when they are selected.
+- Motion blur shutter range is now 0-6, radius up to 128 output pixels, and sample count up to 16. High values are experimental and can cause visible streaking or a significant GPU cost.
+- A one-time Android log snapshot records source/output dimensions, the available game depth attachment, and the selected pass metadata. This helps separate missing depth/input data from shader quality problems.

@@ -51,11 +51,11 @@ void main() {
     float edgeSharpness = clamp(u_setting.x, 0.5, 3.0);
 
     vec2 inputSize = vec2(1.0) / u_texelDelta;
-    vec2 outputSize = vec2(1.0) / u_pixelDelta;
-    // Normalize through output pixel centers. The viewport's interpolated UV
-    // spans the source image even when outputSize is larger than inputSize.
-    vec2 outputPixel = floor(v_texcoord0 * outputSize) + vec2(0.5);
-    vec2 sourceUV = outputPixel / outputSize;
+    // v_texcoord0 is already interpolated at the output fragment center.
+    // Snapping it a second time to the output-pixel grid shifts the 12-tap
+    // reconstruction when the source viewport is cropped or not 1:1 mapped.
+    // SGSR1 computes its source-space position directly from the interpolated UV.
+    vec2 sourceUV = clamp(v_texcoord0, vec2(0.0), vec2(1.0));
     vec4 color = texture2D(sampler0, sourceUV);
     vec2 imgCoord = vec2(sourceUV.x * inputSize.x - 0.5,
                          sourceUV.y * inputSize.y + 0.5);
