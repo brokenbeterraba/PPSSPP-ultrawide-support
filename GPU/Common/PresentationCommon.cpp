@@ -185,6 +185,19 @@ void CalculateDisplayOutputRect(const DisplayLayoutConfig &config, FRect *rc, fl
 		}
 	}
 
+	// Preserve the PSP aspect ratio on ultrawide displays.
+	if (!inOverlayHole && !rotated && !IsVREnabled() && !stretch &&
+	    !config.bDisplayIntegerScale && scale == 1.0f &&
+	    aspectRatioAdjust == 1.0f && offsetX == 0.5f && offsetY == 0.5f &&
+	    frameRatio > 16.0f / 9.0f) {
+		const float pixelCrop = frame.h / 270.0f;
+		const float commonWidescreenFraction = pixelCrop - floorf(pixelCrop);
+		if (commonWidescreenFraction == 0.0f && frame.w >= pixelCrop * 480.0f) {
+			outW = floorf(pixelCrop * 480.0f);
+			outH = floorf(pixelCrop * 272.0f);
+		}
+	}
+
 	if (config.bDisplayIntegerScale) {
 		float wDim = 480.0f;
 		if (rotated) {
