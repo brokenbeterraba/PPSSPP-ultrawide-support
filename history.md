@@ -3,6 +3,15 @@ Readme history
 
 This is history moved out from README.md, which was getting a bit long.
 
+Fork implementation update — December 10, 2026
+------------------------------------------------
+
+- Reworked free-camera input to use drag gestures on unused screen areas; player movement uses the native left analog and hides the optional right analog while free camera is active.
+- Moved the stock left analog closer to the center while preserving user-edited positions.
+- Automatic screen aspect now adjusts both the 3D perspective and the final output rectangle to fill the active device/monitor frame.
+- Vulkan reuses PPSSPP's VR matrix path; OpenGL/GLES adjusts its own projection uniform upload.
+- See [Display aspect ratio implementation notes](docs/DisplayAspectRatioProposal.md) for touched files, architecture and validation status.
+
 What's new in 1.19.3
 --------------------
 

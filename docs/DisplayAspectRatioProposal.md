@@ -1,59 +1,42 @@
-# Display aspect ratio — implementation note for PPSSPP
+# Display aspect ratio and free-camera input
 
 ## Status
 
-Implementation is in the fork and is being rebuilt against the current upstream source. The Android build and the runtime behavior on real devices are not yet fully validated. This is a proposal for review, not a claim that the feature is ready to merge.
+The port is built against PPSSPP commit `9df234450ea58f1505a5b73f4efa79b4202ebd04`. Android compilation is automated; runtime validation on physical devices is still required.
 
-- Upstream base: `hrydgard/ppsspp` commit `9df234450ea58f1505a5b73f4efa79b4202ebd04`
-- Feature label: **Screen aspect ratio**
-- UI location: **Graphics → Display**, alongside the existing display options (including VSync)
-- Modes: Automatic and Custom
-- Custom target aspect range: 0.5–4.0
+## Display behavior
 
-## Goal
+- **Graphics → Screen aspect ratio:** disabled, Automatic, or Custom.
+- **Automatic:** follows the current output frame and orientation (phone, tablet, or PC monitor).
+- **Custom:** uses the selected final display ratio.
+- The output rectangle and 3D perspective are adjusted together. Automatic mode fills the available display area, including the former 16:9 side bars.
+- The perspective reveals more of the 3D scene instead of stretching the rendered image.
 
-Adjust the 3D perspective projection to use the active display aspect ratio. The feature should reveal more of the scene rather than stretch or crop the rendered image. Perspective-only checks keep 2D drawing and HUD projection unchanged.
+## Camera and touch layout
 
-## Automatic aspect calculation
+- Free-camera look is a drag gesture on an unused area of the screen. The gesture view is inserted after PPSSPP's native touch controls, so it only captures pointers they have not claimed.
+- Player movement reuses PPSSPP's native left analog. The extra right analog is hidden while free camera is enabled; no second virtual stick is drawn over the original controls.
+- The default left analog position moves closer to the center (24% of screen width). Existing user-customized positions are preserved. The stick remains editable through PPSSPP's touch-control layout editor.
+- Camera sensitivity remains configurable in **Developer Tools → Camera Tools**.
 
-The automatic mode reads the current output dimensions from `g_display.pixel_xres` and `g_display.pixel_yres`. It chooses the PSP's native aspect from the active `DisplayLayoutConfig`:
+## Rendering integration
 
-- Landscape internal rotation: 480:272
-- Portrait internal rotation: 272:480
+- **Vulkan:** reuses PPSSPP's existing VR view/projection matrix and uniform path. No new VR camera, headset runtime, or OpenXR session is created.
+- **OpenGL/GLES:** applies the same perspective adjustment at the existing projection-uniform upload point in `GPU/GLES/ShaderManagerGLES.cpp`, refreshing it when output size, orientation, or settings change.
+- **All display backends:** `GPU/Common/PresentationCommon.cpp` adjusts the final output rectangle so the rendered area and perspective use the same aspect ratio.
 
-This distinction matters: comparing a portrait viewport against the landscape 480:272 ratio applies expansion to the wrong axis and can make the scene appear flattened. The projection is adjusted horizontally for wider targets and vertically for narrower targets.
+## Main files
 
-## Rendering backends
+- `Core/Config.h`, `Core/Config.cpp` — persisted aspect and camera settings.
+- `UI/Settings/GraphicsPage.cpp`, `UI/DeveloperSettingsPages.cpp` — settings pages.
+- `Common/VR/PPSSPPVR.h/.cpp` — common aspect helper and reused VR camera matrices.
+- `GPU/Vulkan/GPU_Vulkan.cpp`, `GPU/GLES/ShaderManagerGLES.cpp/.h`, `GPU/Common/PresentationCommon.cpp` — renderer and final output rectangle.
+- `UI/GamepadEmu.cpp` — empty-area look gesture and native analog layout.
 
-### Vulkan
+## Attribution
 
-The implementation reuses PPSSPP's existing VR projection/uniform path. It does not create a new VR camera, OpenXR session, or headset dependency for ordinary 2D display use.
-
-### OpenGL / GLES
-
-The current PPSSPP source uploads the projection matrix directly in `ShaderManagerGLES::UpdateUniforms`. The port applies the same perspective adjustment to that matrix before it is uploaded as `u_proj`. This path does not depend on Vulkan's `GPU_USE_VIRTUAL_REALITY` uniform block.
-
-OpenGL also tracks the aspect setting, output ratio, and portrait/landscape layout per linked shader. When one changes, it marks `DIRTY_PROJMATRIX` so automatic mode can respond to display resizing and rotation even if the game has not changed its projection matrix.
-
-## Main source files touched
-
-- `Core/Config.h`, `Core/Config.cpp` — persisted settings
-- `UI/Settings/GraphicsPage.cpp` — setting inside the existing Display section
-- `Common/VR/PPSSPPVR.h`, `Common/VR/PPSSPPVR.cpp` — shared projection helper and existing VR-path integration
-- `GPU/Vulkan/GPU_Vulkan.cpp`, `GPU/Common/ShaderUniforms.cpp` — Vulkan path and HUD handling
-- `GPU/GLES/ShaderManagerGLES.cpp`, `GPU/GLES/ShaderManagerGLES.h` — OpenGL/GLES projection upload and dynamic refresh
-- `UI/DeveloperSettingsPages.cpp`, `UI/GamepadEmu.cpp` — separate Camera Tools feature; not part of the aspect-ratio control
-
-## Historical OpenGL investigation
-
-The historical fork revision inspected for the earlier Extended View implementation explicitly gated that implementation to Vulkan. The current OpenGL/GLES integration therefore uses the backend's direct projection-uniform upload point instead of assuming the Vulkan VR uniform block exists.
+The initial implementation was developed with assistance from Claude and ChatGPT, then reworked to remove duplicate analog controls, reuse PPSSPP's own touch and VR-matrix systems, and follow the project's existing source organization. Implementation notes and subsequent changes are maintained here and in the commit history on `main`.
 
 ## Validation still required
 
-1. Build Android with the updated upstream base.
-2. Test Automatic and Custom in Vulkan on landscape and portrait layouts.
-3. Test the same cases in OpenGL/GLES.
-4. Confirm that 2D UI/HUD remains stable and that no image stretching or cropping is introduced.
-5. Test at least one 3D game on the Moto G60 and one lower-end device.
-
-Translations are pending confirmation of the English UI wording. No real-device runtime result is claimed in this note.
+A successful Android build proves compilation, not runtime behavior. Test Automatic and Custom in Vulkan and OpenGL/GLES, portrait and landscape, the touch-control editor, and at least one game on a mid-range and a low-end Android device. No physical-device test is claimed yet.

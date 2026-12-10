@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - .github/workflows/clean-beta-ultrawide.yml
+      - ultrawide_camera_port.py
+      - docs/DisplayAspectRatioProposal.md
+      - history.md
 
 permissions:
   contents: read

@@ -233,135 +233,181 @@ replace("GPU/Common/ShaderUniforms.cpp",
     '\tif (IsBigScreenVRMode()) hud = false;',
     '\tif (IsBigScreenVRMode() || (!IsVREnabled() && (g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera))) hud = false;')
 
-# On-screen dual sticks: left moves through the scene, right changes camera yaw/pitch.
+# Camera look is a drag gesture on unused screen space; movement uses PPSSPP's native left analog.
+replace("UI/GamepadEmu.cpp",
+    '#include <algorithm>',
+    '#include <algorithm>\n#include <cmath>')
 replace("UI/GamepadEmu.cpp",
     '#include "Core/HLE/sceCtrl.h"\n',
-    '#include "Core/HLE/sceCtrl.h"\n'
-    '#include "Common/VR/PPSSPPVR.h"\n')
+    '#include "Core/HLE/sceCtrl.h"\n#include "Common/VR/PPSSPPVR.h"\n')
 replace("UI/GamepadEmu.cpp",
     'UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {',
-    'class FreeCameraStick final : public GamepadComponent {\n'
-    'public:\n'
-    '\tFreeCameraStick(bool look, UI::LayoutParams *layoutParams)\n'
-    '\t\t: GamepadComponent(look ? "Free camera look" : "Free camera move", layoutParams), look_(look) {\n'
-    '\t}\n\n'
-    '\tvoid GetContentDimensions(const UIContext &dc, float &w, float &h) const override {\n'
-    '\t\tconst ImageID bg = g_Config.iTouchButtonStyle ? ImageID("I_STICK_BG_LINE") : ImageID("I_STICK_BG");\n'
-    '\t\tconst AtlasImage *image = dc.Draw()->GetAtlas()->getImage(bg);\n'
-    '\t\tw = image ? image->w * scale_ : 112.0f;\n'
-    '\t\th = image ? image->h * scale_ : 112.0f;\n'
-    '\t}\n\n'
-    '\tvoid Draw(UIContext &dc) override {\n'
-    '\t\tif (!g_Config.bEnableFreeCamera || g_gamepadOpacity <= 0.0f) {\n'
-    '\t\t\treturn;\n'
-    '\t\t}\n'
-    '\t\tconst ImageID bg = g_Config.iTouchButtonStyle ? ImageID("I_STICK_BG_LINE") : ImageID("I_STICK_BG");\n'
-    '\t\tconst ImageID head = g_Config.iTouchButtonStyle ? ImageID("I_STICK_LINE") : ImageID("I_STICK");\n'
-    '\t\tconst float opacity = g_gamepadOpacity * 0.72f;\n'
-    '\t\tconst uint32_t color = colorAlpha(GetButtonColor(), opacity);\n'
-    '\t\tconst float cx = centerX_ >= 0.0f ? centerX_ : bounds_.centerX();\n'
-    '\t\tconst float cy = centerY_ >= 0.0f ? centerY_ : bounds_.centerY();\n'
-    '\t\tdc.Draw()->DrawImage(bg, cx, cy, scale_, color, ALIGN_CENTER);\n'
-    '\t\tdc.Draw()->DrawImage(head, cx + axisX_ * 22.0f, cy - axisY_ * 22.0f, scale_ * 0.62f, color, ALIGN_CENTER);\n'
-    '\t}\n\n'
-    '\tbool Touch(const TouchInput &input) override {\n'
-    '\t\tif (input.flags & TouchInputFlags::RELEASE_ALL) {\n'
-    '\t\t\tdragPointerId_ = -1;\n'
-    '\t\t\taxisX_ = axisY_ = 0.0f;\n'
-    '\t\t\tlastUpdate_ = 0.0;\n'
-    '\t\t\treturn false;\n'
-    '\t\t}\n'
-    '\t\tif (input.id < 0 || input.id >= TOUCH_MAX_POINTERS) {\n'
-    '\t\t\treturn false;\n'
-    '\t\t}\n'
-    '\t\tbool handled = GamepadComponent::Touch(input);\n'
-    '\t\tif ((input.flags & TouchInputFlags::DOWN) && dragPointerId_ == -1 && bounds_.Expand(18.0f, 18.0f).Contains(input.x, input.y)) {\n'
-    '\t\t\tdragPointerId_ = input.id;\n'
-    '\t\t\tcenterX_ = bounds_.centerX();\n'
-    '\t\t\tcenterY_ = bounds_.centerY();\n'
-    '\t\t\tlastX_ = input.x;\n'
-    '\t\t\tlastY_ = input.y;\n'
-    '\t\t\tlastUpdate_ = time_now_d();\n'
-    '\t\t\tusedPointerMask |= 1 << input.id;\n'
-    '\t\t\thandled = true;\n'
-    '\t\t}\n'
-    '\t\tif ((input.flags & TouchInputFlags::MOVE) && input.id == dragPointerId_) {\n'
-    '\t\t\tif (look_) {\n'
-    '\t\t\t\tVRFreeCameraLook((input.x - lastX_), (lastY_ - input.y));\n'
-    '\t\t\t\tconst float radius = std::max(1.0f, bounds_.w * 0.30f);\n'
-    '\t\t\t\taxisX_ = std::clamp((input.x - centerX_) / radius, -1.0f, 1.0f);\n'
-    '\t\t\t\taxisY_ = std::clamp((centerY_ - input.y) / radius, -1.0f, 1.0f);\n'
-    '\t\t\t} else {\n'
-    '\t\t\t\tconst float radius = std::max(1.0f, bounds_.w * 0.30f);\n'
-    '\t\t\t\taxisX_ = std::clamp((input.x - centerX_) / radius, -1.0f, 1.0f);\n'
-    '\t\t\t\taxisY_ = std::clamp((centerY_ - input.y) / radius, -1.0f, 1.0f);\n'
-    '\t\t\t}\n'
-    '\t\t\tlastX_ = input.x;\n'
-    '\t\t\tlastY_ = input.y;\n'
-    '\t\t\thandled = true;\n'
-    '\t\t}\n'
-    '\t\tif ((input.flags & TouchInputFlags::UP) && input.id == dragPointerId_) {\n'
-    '\t\t\tdragPointerId_ = -1;\n'
-    '\t\t\taxisX_ = axisY_ = 0.0f;\n'
-    '\t\t\tlastUpdate_ = 0.0;\n'
-    '\t\t\tusedPointerMask &= ~(1 << input.id);\n'
-    '\t\t\thandled = true;\n'
-    '\t\t}\n'
-    '\t\treturn handled;\n'
-    '\t}\n\n'
-    '\tvoid Update() override {\n'
-    '\t\tif (!look_ && dragPointerId_ != -1) {\n'
-    '\t\t\tconst double now = time_now_d();\n'
-    '\t\t\tconst float elapsed = lastUpdate_ > 0.0 ? std::clamp((float)(now - lastUpdate_), 0.0f, 0.05f) : 0.0f;\n'
-    '\t\t\tVRFreeCameraMove(axisX_, axisY_, elapsed);\n'
-    '\t\t\tlastUpdate_ = now;\n'
-    '\t\t} else {\n'
-    '\t\t\tlastUpdate_ = 0.0;\n'
-    '\t\t}\n'
-    '\t}\n\n'
-    'private:\n'
-    '\tbool look_;\n'
-    '\tconst float scale_ = 0.86f;\n'
-    '\tint dragPointerId_ = -1;\n'
-    '\tfloat centerX_ = -1.0f;\n'
-    '\tfloat centerY_ = -1.0f;\n'
-    '\tfloat lastX_ = 0.0f;\n'
-    '\tfloat lastY_ = 0.0f;\n'
-    '\tfloat axisX_ = 0.0f;\n'
-    '\tfloat axisY_ = 0.0f;\n'
-    '\tdouble lastUpdate_ = 0.0;\n'
-    '};\n\n'
-    'UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {')
+    r'''class FreeCameraLookGesture final : public GamepadComponent {
+public:
+    explicit FreeCameraLookGesture(UI::LayoutParams *layoutParams)
+        : GamepadComponent("Free camera look area", layoutParams) {
+    }
+
+    void Draw(UIContext &dc) override {
+    }
+
+    bool Touch(const TouchInput &input) override {
+        if (input.flags & TouchInputFlags::RELEASE_ALL) {
+            ReleasePointer();
+            return false;
+        }
+        if (!g_Config.bEnableFreeCamera || input.id < 0 || input.id >= TOUCH_MAX_POINTERS) {
+            return false;
+        }
+
+        const int pointerMask = 1 << input.id;
+        if (input.flags & TouchInputFlags::DOWN) {
+            // Native controls run before this view and claim their pointer in usedPointerMask.
+            // The camera can only capture a pointer that started in otherwise empty screen space.
+            if (dragPointerId_ != -1 || (usedPointerMask & pointerMask)) {
+                return false;
+            }
+            dragPointerId_ = input.id;
+            lastX_ = input.x;
+            lastY_ = input.y;
+            usedPointerMask |= pointerMask;
+            g_activeGesturePointers.insert(input.id);
+            GamepadTouch();
+            return true;
+        }
+
+        if ((input.flags & TouchInputFlags::MOVE) && input.id == dragPointerId_) {
+            VRFreeCameraLook(input.x - lastX_, lastY_ - input.y);
+            lastX_ = input.x;
+            lastY_ = input.y;
+            GamepadTouch();
+            return true;
+        }
+
+        if ((input.flags & TouchInputFlags::UP) && input.id == dragPointerId_) {
+            ReleasePointer();
+            GamepadTouch();
+            return true;
+        }
+        return false;
+    }
+
+private:
+    void ReleasePointer() {
+        if (dragPointerId_ >= 0 && dragPointerId_ < TOUCH_MAX_POINTERS) {
+            usedPointerMask &= ~(1 << dragPointerId_);
+            g_activeGesturePointers.erase(dragPointerId_);
+        }
+        dragPointerId_ = -1;
+    }
+
+    int dragPointerId_ = -1;
+    float lastX_ = 0.0f;
+    float lastY_ = 0.0f;
+};
+
+UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {''')
 replace("UI/GamepadEmu.cpp",
+    'GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams)\n'
+    '\t: UI::AnchorLayout(layoutParams)\n'
+    '{\n'
     '\tif (!g_Config.bShowTouchControls) {\n'
     '\t\treturn;\n'
     '\t}\n\n'
     '\tusing namespace UI;\n',
-    '\tif (!g_Config.bShowTouchControls && !g_Config.bEnableFreeCamera) {\n'
-    '\t\treturn;\n'
-    '\t}\n\n'
+    'GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams)\n'
+    '\t: UI::AnchorLayout(layoutParams)\n'
+    '{\n'
     '\tusing namespace UI;\n'
-    '\tif (g_Config.bEnableFreeCamera) {\n'
-    '\t\t// These controls are first and exclusive on pointer-down, so they do not also press\n'
-    '\t\t// the PSP buttons underneath them. Mouse dragging uses the same touch path.\n'
-    '\t\tSetExclusiveTouch(true);\n'
-    '\t\tAdd(new FreeCameraStick(false, new AnchorLayoutParams(xres * 0.17f, yres - 92.0f, NONE, NONE, Centering::Both)));\n'
-    '\t\tAdd(new FreeCameraStick(true, new AnchorLayoutParams(xres * 0.83f, yres - 92.0f, NONE, NONE, Centering::Both)));\n'
-    '\t}\n'
     '\tif (!g_Config.bShowTouchControls) {\n'
+    '\t\tif (g_Config.bEnableFreeCamera) {\n'
+    '\t\t\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
+    '\t\t}\n'
     '\t\treturn;\n'
     '\t}\n')
 replace("UI/GamepadEmu.cpp",
-    'void GamepadEmuView::Update() {\n'
-    '\tAnchorLayout::Update();',
-    'void GamepadEmuView::Update() {\n'
-    '\tAnchorLayout::Update();')
+    '\tif (config.touchRightAnalogStick.show) {\n'
+    '\t\tif (g_Config.bRightAnalogCustom)\n'
+    '\t\t\tAdd(new PSPCustomStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));\n'
+    '\t\telse\n'
+    '\t\t\tAdd(new PSPStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));\n'
+    '\t}',
+    '\tif (config.touchRightAnalogStick.show && !g_Config.bEnableFreeCamera) {\n'
+    '\t\tif (g_Config.bRightAnalogCustom)\n'
+    '\t\t\tAdd(new PSPCustomStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));\n'
+    '\t\telse\n'
+    '\t\t\tAdd(new PSPStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));\n'
+    '\t}')
+replace("UI/GamepadEmu.cpp",
+    '\t// Add the two gesture zones.\n'
+    '\tfor (int i = 0; i < 2; i++) {',
+    '\t// Run free-camera look after native controls and before optional gesture zones.\n'
+    '\t// A pointer is captured only when no visible control has claimed it.\n'
+    '\tif (g_Config.bEnableFreeCamera) {\n'
+    '\t\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
+    '\t}\n\n'
+    '\t// Add the two gesture zones.\n'
+    '\tfor (int i = 0; i < 2; i++) {')
+replace("UI/GamepadEmu.cpp",
+    '\tif (config->touchRightAnalogStick.show) {\n'
+    '\t\tAction_button_center_Y -= 150 * scale;\n'
+    '\t} else if (portrait) {',
+    '\tif (config->touchRightAnalogStick.show && !g_Config.bEnableFreeCamera) {\n'
+    '\t\tAction_button_center_Y -= 150 * scale;\n'
+    '\t} else if (portrait) {')
+replace("UI/GamepadEmu.cpp",
+    '\tint analog_stick_X = D_pad_X;\n'
+    '\tint analog_stick_Y = screenBottom - 80 * scale;\n'
+    '\tinitTouchPos(&config->touchAnalogStick, analog_stick_X, analog_stick_Y);',
+    '\tint analog_stick_X = D_pad_X;\n'
+    '\tif (g_Config.bEnableFreeCamera && xres > 0.0f) {\n'
+    '\t\t// Move only the stock default; preserve positions changed in the touch layout editor.\n'
+    '\t\tconst float previousDefaultX = (float)D_pad_X / xres;\n'
+    '\t\tif (config->touchAnalogStick.x < 0.0f || fabsf(config->touchAnalogStick.x - previousDefaultX) < 0.002f) {\n'
+    '\t\t\tanalog_stick_X = (int)(xres * 0.24f);\n'
+    '\t\t\tconfig->touchAnalogStick.x = 0.24f;\n'
+    '\t\t}\n'
+    '\t}\n'
+    '\tint analog_stick_Y = screenBottom - 80 * scale;\n'
+    '\tinitTouchPos(&config->touchAnalogStick, analog_stick_X, analog_stick_Y);')
+
+
+
+# Widening only the 3D perspective still leaves a 16:9 output rectangle and black side bars.
+replace("GPU/Common/PresentationCommon.cpp",
+    '\tbool stretch = config.bDisplayStretch && !config.bDisplayIntegerScale;',
+    '\tconst bool screenAspectEnabled = g_Config.bScreenAspectEnabled;\n'
+    '\tbool stretch = (config.bDisplayStretch || screenAspectEnabled) && (!config.bDisplayIntegerScale || screenAspectEnabled);')
+replace("GPU/Common/PresentationCommon.cpp",
+    '\tif (stretch) {\n'
+    '\t\t// Automatically set aspect ratio to match the display, IF the rotation matches the output display ratio! Otherwise, just\n'
+    '\t\t// ignore it because actually stretching will just look silly.\n'
+    '\t\tif (rotated == (outputOrientation == DeviceOrientation::Portrait)) {\n'
+    '\t\t\torigRatio = frameRatio;\n'
+    '\t\t} else {\n'
+    '\t\t\torigRatio *= aspectRatioAdjust;\n'
+    '\t\t}\n'
+    '\t} else {\n'
+    '\t\torigRatio *= aspectRatioAdjust;\n'
+    '\t}',
+    '\tif (stretch) {\n'
+    '\t\tif (screenAspectEnabled) {\n'
+    '\t\t\t// Automatic follows the output frame; Custom is an explicit final display ratio.\n'
+    '\t\t\torigRatio = g_Config.iScreenAspectMode == 0 ? frameRatio : std::clamp(g_Config.fScreenAspectCustom, 0.5f, 4.0f);\n'
+    '\t\t} else if (rotated == (outputOrientation == DeviceOrientation::Portrait)) {\n'
+    '\t\t\torigRatio = frameRatio;\n'
+    '\t\t} else {\n'
+    '\t\t\torigRatio *= aspectRatioAdjust;\n'
+    '\t\t}\n'
+    '\t} else {\n'
+    '\t\torigRatio *= aspectRatioAdjust;\n'
+    '\t}')
 
 # Build and static-check the exact source revision before the Android APK is packaged.
 for path in [
     "Core/Config.h", "Core/Config.cpp", "UI/Settings/GraphicsPage.cpp",
     "UI/DeveloperSettingsPages.cpp", "Common/VR/PPSSPPVR.h", "Common/VR/PPSSPPVR.cpp",
-    "GPU/Vulkan/GPU_Vulkan.cpp", "GPU/Common/ShaderUniforms.cpp", "GPU/GLES/ShaderManagerGLES.cpp", "GPU/GLES/ShaderManagerGLES.h", "UI/GamepadEmu.cpp",
+    "GPU/Vulkan/GPU_Vulkan.cpp", "GPU/Common/ShaderUniforms.cpp", "GPU/Common/PresentationCommon.cpp", "GPU/GLES/ShaderManagerGLES.cpp", "GPU/GLES/ShaderManagerGLES.h", "UI/GamepadEmu.cpp",
 ]:
     if not Path(path).is_file():
         raise SystemExit(f"Missing expected PPSSPP source file: {path}")
