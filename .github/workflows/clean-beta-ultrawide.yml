@@ -10,7 +10,7 @@ on:
       - history.md
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android:
@@ -136,3 +136,52 @@ jobs:
           path: ppsspp/artifact/*
           if-no-files-found: error
           retention-days: 30
+
+  publish-release:
+    name: Publish Android + Windows preview release
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: PPSSPP-Display-Aspect-CameraTools-Android
+          path: release/android
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: PPSSPP-Display-Aspect-CameraTools-Windows-x64
+          path: release/windows
+
+      - name: Package release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release/assets
+          cp release/android/*.apk release/assets/
+          cp release/android/SHA256SUMS.txt release/assets/ANDROID-SHA256SUMS.txt
+          cp release/windows/SHA256SUMS.txt release/assets/WINDOWS-SHA256SUMS.txt
+          (cd release/windows && zip -r ../assets/PPSSPP-Display-Aspect-CameraTools-Windows-x64.zip .)
+          (cd release/assets && sha256sum *.apk *.zip > SHA256SUMS.txt)
+          ls -lh release/assets
+
+      - name: Checkout release notes
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: release-notes
+
+      - name: Publish GitHub preview release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.20.4-display-aspect-camera-tools
+          target_commitish: ${{ github.sha }}
+          name: PPSSPP Display Aspect Ratio + Camera Tools
+          body_path: release-notes/docs/ReleaseNotes-Display-Aspect-Camera-Tools.md
+          prerelease: true
+          draft: false
+          files: |
+            release/assets/*.apk
+            release/assets/*.zip
+            release/assets/*SHA256SUMS.txt
