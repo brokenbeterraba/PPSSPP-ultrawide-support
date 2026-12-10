@@ -2,7 +2,7 @@ name: Publish patched PPSSPP source branch
 
 on:
   workflow_run:
-    workflows: ["Build PPSSPP Ultra Wide + Camera Tools"]
+    workflows: ["Build PPSSPP Display Aspect Ratio + Camera Tools"]
     types: [completed]
     branches: [main]
 
@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hrydgard/ppsspp
-          ref: 28d1d9324dd308b129b740177f122b528236e3b4
+          ref: 9df234450ea58f1505a5b73f4efa79b4202ebd04
           fetch-depth: 0
           path: ppsspp
 
@@ -44,8 +44,8 @@ jobs:
           git add Core/Config.h Core/Config.cpp \
             UI/Settings/GraphicsPage.cpp UI/DeveloperSettingsPages.cpp \
             Common/VR/PPSSPPVR.h Common/VR/PPSSPPVR.cpp \
-            GPU/Vulkan/GPU_Vulkan.cpp GPU/Common/ShaderUniforms.cpp UI/GamepadEmu.cpp
+            GPU/Vulkan/GPU_Vulkan.cpp GPU/Common/ShaderUniforms.cpp GPU/GLES/ShaderManagerGLES.cpp UI/GamepadEmu.cpp
           git diff --cached --check
-          git commit -m "Implement Ultra Wide and Camera Tools on PPSSPP"
+          git commit -m "Implement Screen Aspect Ratio and Camera Tools on PPSSPP"
           git remote add fork "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force fork HEAD:refs/heads/ultrawide-camera-tools
+          git push --force fork HEAD:refs/heads/display-aspect-camera-tools
