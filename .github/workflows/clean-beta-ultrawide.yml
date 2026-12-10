@@ -79,3 +79,5 @@ jobs:
 # Rebuild after the aspect-ratio and OpenGL integration corrections.
 
 # Re-run after narrowing the aspect setting callback patch.
+
+# Rebuild with OpenGL projection refresh on orientation and viewport changes.
