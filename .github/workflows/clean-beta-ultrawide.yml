@@ -40,8 +40,6 @@ jobs:
           set -euo pipefail
           python3 ../port/ultrawide_camera_port.py
           git diff --check
-          echo "Modified PPSSPP source files:"
-          git status --short
 
       - name: Set up Java 17
         uses: actions/setup-java@v6.3.0
@@ -67,7 +65,7 @@ jobs:
           mkdir -p artifact
           APK="$(find android/build/outputs/apk -type f -name '*.apk' ! -path '*androidTest*' -print -quit)"
           test -n "$APK"
-          cp "$APK" artifact/PPSSPP-Display-Aspect-CameraTools-NormalOptimized.apk
+          cp "$APK" artifact/PPSSPP-Display-Aspect-CameraTools-Android.apk
           sha256sum artifact/*.apk > artifact/SHA256SUMS.txt
           ls -lh artifact/
 
@@ -79,8 +77,62 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# Rebuild after the aspect-ratio and OpenGL integration corrections.
+  windows:
+    name: Windows x64 Release
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout this project's port script
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: port
 
-# Re-run after narrowing the aspect setting callback patch.
+      - name: Checkout latest PPSSPP source
+        uses: actions/checkout@v7
+        with:
+          repository: hrydgard/ppsspp
+          ref: 9df234450ea58f1505a5b73f4efa79b4202ebd04
+          fetch-depth: 0
+          submodules: recursive
+          path: ppsspp
 
-# Rebuild with OpenGL projection refresh on orientation and viewport changes.
+      - name: Apply Screen Aspect Ratio and Camera Tools port
+        working-directory: ppsspp
+        shell: bash
+        run: |
+          set -euo pipefail
+          python ../port/ultrawide_camera_port.py
+          git diff --check
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build Windows x64
+        working-directory: ppsspp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          msbuild /m /p:TrackFileAccess=false /p:Configuration=Release /p:Platform=x64 Windows/PPSSPP.sln
+
+      - name: Package and checksum Windows build
+        working-directory: ppsspp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force artifact | Out-Null
+          Copy-Item PPSSPP*.exe artifact/ -ErrorAction Stop
+          Copy-Item Windows/*.bat artifact/ -ErrorAction SilentlyContinue
+          Copy-Item assets artifact/assets -Recurse
+          Get-ChildItem artifact -Recurse -File | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $($_.Path.Substring((Resolve-Path artifact).Path.Length + 1))" } |
+            Set-Content artifact/SHA256SUMS.txt
+          Get-ChildItem artifact
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v7
+        with:
+          name: PPSSPP-Display-Aspect-CameraTools-Windows-x64
+          path: ppsspp/artifact/*
+          if-no-files-found: error
+          retention-days: 30
