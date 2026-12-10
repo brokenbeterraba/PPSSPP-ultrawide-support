@@ -12,9 +12,9 @@ def replace(path, old, new, expected=1):
 replace("Core/Config.h",
     "\tbool bDisplayCropTo16x9;  // Crops to 16:9 if the resolution is very close.",
     "\tbool bDisplayCropTo16x9;  // Crops to 16:9 if the resolution is very close.\n"
-    "\tbool bUltraWideEnabled = false;\n"
-    "\tint iUltraWideMode = 0;  // 0 = automatic, 1 = custom.\n"
-    "\tfloat fUltraWideAspect = 2.0f;  // Target display aspect ratio, from square to extreme ultrawide.")
+    "\tbool bScreenAspectEnabled = false;\n"
+    "\tint iScreenAspectMode = 0;  // 0 = automatic, 1 = custom.\n"
+    "\tfloat fScreenAspectCustom = 2.0f;  // Target display aspect ratio, from square to extreme ultrawide.")
 replace("Core/Config.h",
     "\tbool bRescaleHUD;\n"
     "\tfloat fCameraDistance;\n"
@@ -34,16 +34,16 @@ replace("Core/Config.h",
 replace("Core/Config.cpp",
     'static constexpr const char *screenshotModeNames[] = { "Final processed image", "Raw game image" };',
     'static constexpr const char *screenshotModeNames[] = { "Final processed image", "Raw game image" };\n'
-    'static constexpr const char *ultraWideModeNames[] = { "Automatic", "Custom" };')
+    'static constexpr const char *screenAspectModeNames[] = { "Automatic", "Custom" };')
 replace("Core/Config.cpp",
     '\tConfigSetting("DisplayCropTo16x9", SETTING(g_Config, bDisplayCropTo16x9), true, CfgFlag::PER_GAME),',
     '\tConfigSetting("DisplayCropTo16x9", SETTING(g_Config, bDisplayCropTo16x9), true, CfgFlag::PER_GAME),\n'
-    '\tConfigSetting("UltraWideEnabled", SETTING(g_Config, bUltraWideEnabled), false, CfgFlag::PER_GAME)\n'
-    '\t\t.Label(I18NCat::GRAPHICS, "Ultra Wide expansion"),\n'
-    '\tConfigSetting("UltraWideMode", SETTING(g_Config, iUltraWideMode), 0, CfgFlag::PER_GAME)\n'
-    '\t\t.Label(I18NCat::GRAPHICS, "Ultra Wide mode").Choices(ultraWideModeNames),\n'
-    '\tConfigSetting("UltraWideAspect", SETTING(g_Config, fUltraWideAspect), 2.0f, CfgFlag::PER_GAME)\n'
-    '\t\t.Label(I18NCat::GRAPHICS, "Custom target aspect ratio").Range(1.0f, 4.0f, 0.05f).Units("x"),')
+    '\tConfigSetting("ScreenAspectEnabled", SETTING(g_Config, bScreenAspectEnabled), false, CfgFlag::PER_GAME)\n'
+    '\t\t.Label(I18NCat::GRAPHICS, "Screen aspect ratio"),\n'
+    '\tConfigSetting("ScreenAspectMode", SETTING(g_Config, iScreenAspectMode), 0, CfgFlag::PER_GAME)\n'
+    '\t\t.Label(I18NCat::GRAPHICS, "Aspect ratio mode").Choices(screenAspectModeNames),\n'
+    '\tConfigSetting("ScreenAspectCustom", SETTING(g_Config, fScreenAspectCustom), 2.0f, CfgFlag::PER_GAME)\n'
+    '\t\t.Label(I18NCat::GRAPHICS, "Custom aspect ratio").Range(0.5f, 4.0f, 0.05f).Units("x"),')
 replace("Core/Config.cpp",
     '\tConfigSetting("VRCameraPitch", SETTING(g_Config, fCameraPitch), 0.0f, CfgFlag::PER_GAME),',
     '\tConfigSetting("VRCameraPitch", SETTING(g_Config, fCameraPitch), 0.0f, CfgFlag::PER_GAME),\n'
@@ -62,12 +62,12 @@ replace("UI/Settings/GraphicsPage.cpp",
     '\t\thost->PageScreenManager()->push(new DisplayLayoutScreen(host->PageGamePath()));\n'
     '\t});\n\n'
     '\tpage->Header({ I18NCat::GRAPHICS, "Ultra Wide" });\n'
-    '\tpage->Setting(&g_Config.bUltraWideEnabled).OnChange([](UI::EventParams &) {\n'
+    '\tpage->Setting(&g_Config.bScreenAspectEnabled).OnChange([](UI::EventParams &) {\n'
     '\t\tSystem_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);\n'
     '\t});\n'
-    '\tpage->Setting(&g_Config.iUltraWideMode).Enabled(&g_Config.bUltraWideEnabled);\n'
-    '\tpage->Setting(&g_Config.fUltraWideAspect).EnabledFunc([] {\n'
-    '\t\treturn g_Config.bUltraWideEnabled && g_Config.iUltraWideMode == 1;\n'
+    '\tpage->Setting(&g_Config.iScreenAspectMode).Enabled(&g_Config.bScreenAspectEnabled);\n'
+    '\tpage->Setting(&g_Config.fScreenAspectCustom).EnabledFunc([] {\n'
+    '\t\treturn g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 1;\n'
     '\t});')
 
 # Developer Tools: free-camera switch and sensitivity. Recreate the emulation overlay when toggled.
@@ -130,7 +130,7 @@ replace("Common/VR/PPSSPPVR.cpp",
     'bool IsFlatVRScene() {\n'
     '\tif (g_Config.bForceVR && (!vrFlatForced || !g_Config.bManualForceVR)) {',
     'bool IsFlatVRScene() {\n'
-    '\tif (!IsVREnabled() && (g_Config.bUltraWideEnabled || g_Config.bEnableFreeCamera)) {\n'
+    '\tif (!IsVREnabled() && (g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera)) {\n'
     '\t\treturn false;\n'
     '\t}\n'
     '\tif (g_Config.bForceVR && (!vrFlatForced || !g_Config.bManualForceVR)) {')
@@ -143,7 +143,7 @@ replace("Common/VR/PPSSPPVR.cpp",
     '}',
     'bool IsBigScreenVRMode() {\n'
     '\tbool vrIncompatibleGame = PSP_CoreParameter().compat.vrCompat().ForceFlatScreen;\n'
-    '\tconst bool extendedView = !IsVREnabled() && (g_Config.bUltraWideEnabled || g_Config.bEnableFreeCamera);\n'
+    '\tconst bool extendedView = !IsVREnabled() && (g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera);\n'
     '\tbool vrMode = (g_Config.bEnableVR || IsImmersiveVRMode() || extendedView) && !vrIncompatibleGame;\n'
     '\tbool vrScene = extendedView || (!vrFlatForced && (g_Config.bManualForceVR || (vr3DGeometryCount > 15)));\n'
     '\treturn !vrMode || !vrScene;\n'
@@ -170,11 +170,11 @@ replace("Common/VR/PPSSPPVR.cpp",
     'void UpdateVRProjection(float* projMatrix, float* output) {\n'
     '\tif (!IsVREnabled()) {\n'
     '\t\tmemcpy(output, projMatrix, sizeof(float) * 16);\n'
-    '\t\tif (g_Config.bUltraWideEnabled) {\n'
+    '\t\tif (g_Config.bScreenAspectEnabled) {\n'
     '\t\t\tconst float displayAspect = g_display.pixel_xres > 0 && g_display.pixel_yres > 0\n'
     '\t\t\t\t? (float)g_display.pixel_xres / (float)g_display.pixel_yres\n'
     '\t\t\t\t: (480.0f / 272.0f);\n'
-    '\t\t\tconst float targetAspect = clampFloat(g_Config.iUltraWideMode == 0 ? displayAspect : g_Config.fUltraWideAspect, 0.5f, 4.0f);\n'
+    '\t\t\tconst float targetAspect = clampFloat(g_Config.iScreenAspectMode == 0 ? displayAspect : g_Config.fScreenAspectCustom, 0.5f, 4.0f);\n'
     '\t\t\tconst float nativeAspect = 480.0f / 272.0f;\n'
     '\t\t\tconst float aspectScale = targetAspect / nativeAspect;\n'
     '\t\t\tif (aspectScale > 1.0f) {\n'
@@ -226,12 +226,12 @@ replace("Common/VR/PPSSPPVR.cpp",
 # Vulkan already contains the VR shader path. Enable it for the two flat-display features too.
 replace("GPU/Vulkan/GPU_Vulkan.cpp",
     'if (IsVREnabled() || g_Config.bForceVR) {',
-    'if (IsVREnabled() || g_Config.bForceVR || g_Config.bUltraWideEnabled || g_Config.bEnableFreeCamera) {')
+    'if (IsVREnabled() || g_Config.bForceVR || g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera) {')
 
 # Keep the PSP HUD at its native scale on flat displays; only 3D projection/view is extended.
 replace("GPU/Common/ShaderUniforms.cpp",
     '\tif (IsBigScreenVRMode()) hud = false;',
-    '\tif (IsBigScreenVRMode() || (!IsVREnabled() && (g_Config.bUltraWideEnabled || g_Config.bEnableFreeCamera))) hud = false;')
+    '\tif (IsBigScreenVRMode() || (!IsVREnabled() && (g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera))) hud = false;')
 
 # On-screen dual sticks: left moves through the scene, right changes camera yaw/pitch.
 replace("UI/GamepadEmu.cpp",
@@ -366,4 +366,4 @@ for path in [
     if not Path(path).is_file():
         raise SystemExit(f"Missing expected PPSSPP source file: {path}")
 
-print("Applied Ultra Wide + Camera Tools port to the pinned PPSSPP source.")
+print("Applied Display Aspect Ratio + Camera Tools port to the pinned PPSSPP source.")
