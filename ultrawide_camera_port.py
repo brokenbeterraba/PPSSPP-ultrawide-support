@@ -361,9 +361,84 @@ replace("UI/GamepadEmu.cpp",
 for path in [
     "Core/Config.h", "Core/Config.cpp", "UI/Settings/GraphicsPage.cpp",
     "UI/DeveloperSettingsPages.cpp", "Common/VR/PPSSPPVR.h", "Common/VR/PPSSPPVR.cpp",
-    "GPU/Vulkan/GPU_Vulkan.cpp", "GPU/Common/ShaderUniforms.cpp", "UI/GamepadEmu.cpp",
+    "GPU/Vulkan/GPU_Vulkan.cpp", "GPU/Common/ShaderUniforms.cpp", "GPU/GLES/ShaderManagerGLES.cpp", "UI/GamepadEmu.cpp",
 ]:
     if not Path(path).is_file():
         raise SystemExit(f"Missing expected PPSSPP source file: {path}")
 
 print("Applied Display Aspect Ratio + Camera Tools port to the pinned PPSSPP source.")
+
+
+# Keep the aspect-ratio control inside the existing Display section (with VSync and display options).
+replace("UI/Settings/GraphicsPage.cpp",
+    '\tpage->Header({ I18NCat::GRAPHICS, "Ultra Wide" });\n',
+    '')
+replace("UI/Settings/GraphicsPage.cpp",
+    '\t\tSystem_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);\n',
+    '\t\tSystem_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);\n'
+    '\t\tSystem_PostUIMessage(UIMessage::GPU_RENDER_RESIZED);\n')
+replace("UI/Settings/GraphicsPage.cpp",
+    '\tpage->Setting(&g_Config.iScreenAspectMode).Enabled(&g_Config.bScreenAspectEnabled);\n',
+    '\tpage->Setting(&g_Config.iScreenAspectMode).Enabled(&g_Config.bScreenAspectEnabled).OnChange([](UI::EventParams &) {\n'
+    '\t\tSystem_PostUIMessage(UIMessage::GPU_RENDER_RESIZED);\n'
+    '\t});\n')
+replace("UI/Settings/GraphicsPage.cpp",
+    '\t\treturn g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 1;\n'
+    '\t});',
+    '\t\treturn g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 1;\n'
+    '\t}).OnChange([](UI::EventParams &) {\n'
+    '\t\tSystem_PostUIMessage(UIMessage::GPU_RENDER_RESIZED);\n'
+    '\t});')
+
+# The native aspect must follow the active internal screen orientation. Comparing a portrait
+# viewport against 480:272 was expanding the wrong axis and flattening the image.
+replace("Common/VR/PPSSPPVR.cpp",
+    'const float nativeAspect = 480.0f / 272.0f;',
+    'const DisplayLayoutConfig &layout = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());\n'
+    '\t\t\tconst float nativeAspect = layout.InternalRotationIsPortrait() ? (272.0f / 480.0f) : (480.0f / 272.0f);')
+
+# Expose the same aspect adjustment to OpenGL/GLES, whose projection matrix is uploaded directly
+# instead of going through Vulkan's VR uniform block.
+replace("Common/VR/PPSSPPVR.h",
+    'void VRFreeCameraMove(float horizontal, float forward, float elapsed);',
+    'void VRFreeCameraMove(float horizontal, float forward, float elapsed);\n'
+    'void ApplyScreenAspectProjection(float *projection);')
+replace("Common/VR/PPSSPPVR.cpp",
+    'inline float clampFloat(float x, float minValue, float maxValue) {\n'
+    '\tif (x < minValue) return minValue;\n'
+    '\tif (x > maxValue) return maxValue;\n'
+    '\treturn x;\n'
+    '}\n\n'
+    'void VRFreeCameraLook(float deltaX, float deltaY) {',
+    'inline float clampFloat(float x, float minValue, float maxValue) {\n'
+    '\tif (x < minValue) return minValue;\n'
+    '\tif (x > maxValue) return maxValue;\n'
+    '\treturn x;\n'
+    '}\n\n'
+    'void ApplyScreenAspectProjection(float *projection) {\n'
+    '\tif (!g_Config.bScreenAspectEnabled || fabsf(projection[11]) <= 0.0001f || fabsf(projection[15]) >= 0.0001f) {\n'
+    '\t\treturn;\n'
+    '\t}\n'
+    '\tconst DisplayLayoutConfig &layout = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());\n'
+    '\tconst float nativeAspect = layout.InternalRotationIsPortrait() ? (272.0f / 480.0f) : (480.0f / 272.0f);\n'
+    '\tfloat targetAspect = g_Config.fScreenAspectCustom;\n'
+    '\tif (g_Config.iScreenAspectMode == 0) {\n'
+    '\t\tif (g_display.pixel_xres <= 0 || g_display.pixel_yres <= 0) return;\n'
+    '\t\ttargetAspect = (float)g_display.pixel_xres / (float)g_display.pixel_yres;\n'
+    '\t}\n'
+    '\ttargetAspect = clampFloat(targetAspect, 0.5f, 4.0f);\n'
+    '\tconst float aspectScale = targetAspect / nativeAspect;\n'
+    '\tif (aspectScale > 1.0001f) projection[0] /= aspectScale;\n'
+    '\telse if (aspectScale < 0.9999f) projection[5] *= aspectScale;\n'
+    '}\n\n'
+    'void VRFreeCameraLook(float deltaX, float deltaY) {')
+replace("GPU/GLES/ShaderManagerGLES.cpp",
+    '#include "Common/Log.h"',
+    '#include "Common/Log.h"\n#include "Common/VR/PPSSPPVR.h"')
+replace("GPU/GLES/ShaderManagerGLES.cpp",
+    '\t\tmemcpy(&matrix, gstate.projMatrix, 16 * sizeof(float));\n'
+    '\t\trender_->SetUniformM4x4(&u_proj, matrix.m);',
+    '\t\tmemcpy(&matrix, gstate.projMatrix, 16 * sizeof(float));\n'
+    '\t\tApplyScreenAspectProjection(matrix.m);\n'
+    '\t\trender_->SetUniformM4x4(&u_proj, matrix.m);')
+
