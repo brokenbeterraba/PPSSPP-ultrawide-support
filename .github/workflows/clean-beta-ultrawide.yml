@@ -75,3 +75,5 @@ jobs:
           path: ppsspp/artifact/*
           if-no-files-found: error
           retention-days: 30
+
+# Rebuild after the aspect-ratio and OpenGL integration corrections.
