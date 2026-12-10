@@ -1,0 +1,51 @@
+name: Publish patched PPSSPP source branch
+
+on:
+  workflow_run:
+    workflows: ["Build PPSSPP Ultra Wide + Camera Tools"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the port script from the successful build
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: port
+
+      - name: Checkout the same official PPSSPP source revision
+        uses: actions/checkout@v7
+        with:
+          repository: hrydgard/ppsspp
+          ref: 28d1d9324dd308b129b740177f122b528236e3b4
+          fetch-depth: 0
+          path: ppsspp
+
+      - name: Apply the verified port
+        working-directory: ppsspp
+        run: python3 ../port/ultrawide_camera_port.py
+
+      - name: Publish only the modified source files to a dedicated branch
+        working-directory: ppsspp
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Core/Config.h Core/Config.cpp \
+            UI/Settings/GraphicsPage.cpp UI/DeveloperSettingsPages.cpp \
+            Common/VR/PPSSPPVR.h Common/VR/PPSSPPVR.cpp \
+            GPU/Vulkan/GPU_Vulkan.cpp GPU/Common/ShaderUniforms.cpp UI/GamepadEmu.cpp
+          git diff --cached --check
+          git commit -m "Implement Ultra Wide and Camera Tools on PPSSPP"
+          git remote add fork "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force fork HEAD:refs/heads/ultrawide-camera-tools
