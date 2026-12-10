@@ -374,9 +374,13 @@ replace("UI/Settings/GraphicsPage.cpp",
     '\tpage->Header({ I18NCat::GRAPHICS, "Ultra Wide" });\n',
     '')
 replace("UI/Settings/GraphicsPage.cpp",
-    '\t\tSystem_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);\n',
+    '\tpage->Setting(&g_Config.bScreenAspectEnabled).OnChange([](UI::EventParams &) {\n'
     '\t\tSystem_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);\n'
-    '\t\tSystem_PostUIMessage(UIMessage::GPU_RENDER_RESIZED);\n')
+    '\t});',
+    '\tpage->Setting(&g_Config.bScreenAspectEnabled).OnChange([](UI::EventParams &) {\n'
+    '\t\tSystem_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);\n'
+    '\t\tSystem_PostUIMessage(UIMessage::GPU_RENDER_RESIZED);\n'
+    '\t});')
 replace("UI/Settings/GraphicsPage.cpp",
     '\tpage->Setting(&g_Config.iScreenAspectMode).Enabled(&g_Config.bScreenAspectEnabled);\n',
     '\tpage->Setting(&g_Config.iScreenAspectMode).Enabled(&g_Config.bScreenAspectEnabled).OnChange([](UI::EventParams &) {\n'
