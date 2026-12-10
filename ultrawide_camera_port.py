@@ -442,3 +442,7 @@ replace("GPU/GLES/ShaderManagerGLES.cpp",
     '\t\tApplyScreenAspectProjection(matrix.m);\n'
     '\t\trender_->SetUniformM4x4(&u_proj, matrix.m);')
 
+
+replace("Common/VR/PPSSPPVR.cpp",
+    '#include "Common/System/Display.h"',
+    '#include "Common/System/Display.h"\n#include <cmath>')
