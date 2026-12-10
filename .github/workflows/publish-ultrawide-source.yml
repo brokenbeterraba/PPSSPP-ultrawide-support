@@ -44,8 +44,8 @@ jobs:
           git add Core/Config.h Core/Config.cpp \
             UI/Settings/GraphicsPage.cpp UI/DeveloperSettingsPages.cpp \
             Common/VR/PPSSPPVR.h Common/VR/PPSSPPVR.cpp \
-            GPU/GLES/ShaderManagerGLES.cpp \
-            GPU/Vulkan/GPU_Vulkan.cpp GPU/Common/ShaderUniforms.cpp GPU/GLES/ShaderManagerGLES.cpp UI/GamepadEmu.cpp
+            GPU/Vulkan/GPU_Vulkan.cpp GPU/Common/ShaderUniforms.cpp \
+            GPU/GLES/ShaderManagerGLES.cpp UI/GamepadEmu.cpp
           git diff --cached --check
           git commit -m "Implement Screen Aspect Ratio and Camera Tools on PPSSPP"
           git remote add fork "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
