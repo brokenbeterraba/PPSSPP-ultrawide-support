@@ -361,7 +361,7 @@ replace("UI/GamepadEmu.cpp",
 for path in [
     "Core/Config.h", "Core/Config.cpp", "UI/Settings/GraphicsPage.cpp",
     "UI/DeveloperSettingsPages.cpp", "Common/VR/PPSSPPVR.h", "Common/VR/PPSSPPVR.cpp",
-    "GPU/Vulkan/GPU_Vulkan.cpp", "GPU/Common/ShaderUniforms.cpp", "GPU/GLES/ShaderManagerGLES.cpp", "UI/GamepadEmu.cpp",
+    "GPU/Vulkan/GPU_Vulkan.cpp", "GPU/Common/ShaderUniforms.cpp", "GPU/GLES/ShaderManagerGLES.cpp", "GPU/GLES/ShaderManagerGLES.h", "UI/GamepadEmu.cpp",
 ]:
     if not Path(path).is_file():
         raise SystemExit(f"Missing expected PPSSPP source file: {path}")
@@ -450,3 +450,34 @@ replace("GPU/GLES/ShaderManagerGLES.cpp",
 replace("Common/VR/PPSSPPVR.cpp",
     '#include "Common/System/Display.h"',
     '#include "Common/System/Display.h"\n#include <cmath>')
+
+# OpenGL keeps projection uniforms per linked shader. Detect display orientation/resolution changes
+# so automatic aspect recalculates even when the emulated game hasn't changed its projection matrix.
+replace("GPU/GLES/ShaderManagerGLES.h",
+    '\tuint64_t dirtyUniforms = 0;',
+    '\tuint64_t dirtyUniforms = 0;\n'
+    '\tbool lastScreenAspectEnabled_ = false;\n'
+    '\tint lastScreenAspectMode_ = -1;\n'
+    '\tfloat lastScreenAspectCustom_ = -1.0f;\n'
+    '\tfloat lastDisplayAspect_ = -1.0f;\n'
+    '\tbool lastScreenAspectPortrait_ = false;')
+replace("GPU/GLES/ShaderManagerGLES.cpp",
+    '\tu64 dirty = dirtyUniforms & availableUniforms;\n'
+    '\tdirtyUniforms = 0;',
+    '\tu64 dirty = dirtyUniforms & availableUniforms;\n'
+    '\tconst DisplayLayoutConfig &aspectLayout = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());\n'
+    '\tconst float currentDisplayAspect = g_display.pixel_xres > 0 && g_display.pixel_yres > 0 ? (float)g_display.pixel_xres / (float)g_display.pixel_yres : 0.0f;\n'
+    '\tconst bool currentAspectPortrait = aspectLayout.InternalRotationIsPortrait();\n'
+    '\tif (lastScreenAspectEnabled_ != g_Config.bScreenAspectEnabled ||\n'
+    '\t\tlastScreenAspectMode_ != g_Config.iScreenAspectMode ||\n'
+    '\t\tfabsf(lastScreenAspectCustom_ - g_Config.fScreenAspectCustom) > 0.0001f ||\n'
+    '\t\tfabsf(lastDisplayAspect_ - currentDisplayAspect) > 0.0001f ||\n'
+    '\t\tlastScreenAspectPortrait_ != currentAspectPortrait) {\n'
+    '\t\tdirty |= DIRTY_PROJMATRIX & availableUniforms;\n'
+    '\t\tlastScreenAspectEnabled_ = g_Config.bScreenAspectEnabled;\n'
+    '\t\tlastScreenAspectMode_ = g_Config.iScreenAspectMode;\n'
+    '\t\tlastScreenAspectCustom_ = g_Config.fScreenAspectCustom;\n'
+    '\t\tlastDisplayAspect_ = currentDisplayAspect;\n'
+    '\t\tlastScreenAspectPortrait_ = currentAspectPortrait;\n'
+    '\t}\n'
+    '\tdirtyUniforms = 0;')
