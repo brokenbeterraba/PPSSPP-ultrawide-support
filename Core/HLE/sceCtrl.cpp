@@ -21,6 +21,7 @@
 #include <mutex>
 #include <vector>
 
+#include "Common/Log.h"
 #include "Common/Serialize/Serializer.h"
 #include "Common/Serialize/SerializeFuncs.h"
 #include "Common/Math/math_util.h"
@@ -600,6 +601,14 @@ int sceCtrlReadBufferPositive(u32 ctrlDataPtr, u32 nBufs)
 {
 	int done = __CtrlReadBuffer(ctrlDataPtr, nBufs, false, false);
 	hleEatCycles(330);
+	if (done > 0 && g_Config.bEnableLogging && g_Config.bEnableFileLogging) {
+		auto sample = PSPPointer<CtrlData>::Create(ctrlDataPtr);
+		if (sample.IsValid()) {
+			INFO_LOG(Log::sceCtrl, "CAMTRACE_INPUT time_us=%llu pc=%08x ra=%08x samples=%d buttons=%08x analog0=%u,%u frame=%u",
+				(unsigned long long)CoreTiming::GetGlobalTimeUs(), currentMIPS->pc, currentMIPS->r[RA], done,
+				(u32)sample->buttons, sample->analog[0][0], sample->analog[0][1], (u32)sample->frame);
+		}
+	}
 	if (done != 0) {
 		return hleLogDebug(Log::sceCtrl, done);
 	} else {
