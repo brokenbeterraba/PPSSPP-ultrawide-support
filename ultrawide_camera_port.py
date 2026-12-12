@@ -555,6 +555,10 @@ replace("Core/Config.cpp",
     '\tConfigSetting("GameLimitedCameraSensitivity", SETTING(g_Config, fGameLimitedCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\n'
     '\t\t.Label(I18NCat::DEVELOPER, "Game camera sensitivity").Range(0.1f, 5.0f, 0.1f),')
 
+replace("UI/DeveloperSettingsPages.cpp",
+    '#include "Core/Config.h"',
+    '#include "Core/Config.h"\n#include "Common/VR/PPSSPPVR.h"')
+
 old_page = """static void BuildCameraToolsPage(SettingsPage *page) {
 	page->Header({ I18NCat::DEVELOPER, "Camera Tools" });
 	page->Setting(&g_Config.bEnableFreeCamera).OnChange([](UI::EventParams &) {
@@ -591,13 +595,14 @@ replace("Common/VR/PPSSPPVR.h",
     'void VRFreeCameraMove(float horizontal, float forward, float elapsed);',
     'void VRFreeCameraMove(float horizontal, float forward, float elapsed);\n'
     'void VRGameLimitedCameraObserve(const float *viewMatrix);\n'
+    'void VRGameLimitedCameraReset();\n'
     'void VRGameLimitedCameraLook(float deltaX, float deltaY);\n'
     'void VRApplyGameLimitedCameraToView(float *viewMatrix4x3);')
 
 # Learn camera orientation boundaries from the matrix the PSP game actually submits.
 replace("Common/VR/PPSSPPVR.cpp",
     '#include <cmath>',
-    '#include <cmath>\\n#include <algorithm>')
+    '#include <cmath>\n#include <algorithm>')
 
 replace("Common/VR/PPSSPPVR.cpp",
     'bool IsFlatVRScene() {',
