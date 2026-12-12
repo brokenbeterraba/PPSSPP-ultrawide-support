@@ -20,8 +20,13 @@ fun ProviderFactory.git(vararg args: String): String {
 	return result.standardOutput.asText.get().trim()
 }
 
-val gitTag = providers.git("describe", "--tags", "--match", "v*", "--abbrev=0")
-	.ifEmpty { "v0.0.0" }
+val describedGitTag = providers.git("describe", "--tags", "--match", "v*", "--abbrev=0")
+val fallbackGitTag = providers.git("tag", "--list", "v[0-9]*", "--sort=-version:refname")
+	.lineSequence()
+	.map { it.trim() }
+	.firstOrNull { it.isNotEmpty() }
+	.orEmpty()
+val gitTag = describedGitTag.ifEmpty { fallbackGitTag }.ifEmpty { "v2.0.0" }
 val commitsSinceTag = providers.git(
 	"rev-list", "$gitTag..HEAD", "--count"
 ).toIntOrNull() ?: 0
