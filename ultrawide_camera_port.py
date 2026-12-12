@@ -540,20 +540,20 @@ replace("GPU/GLES/ShaderManagerGLES.cpp",
 # angular envelope that the game has actually produced during this session.
 
 replace("Core/Config.h",
-    '\\tfloat fCameraYaw = 0.0f;',
-    '\\tfloat fCameraYaw = 0.0f;\\n'
-    '\\tbool bEnableGameLimitedCamera = false;\\n'
-    '\\tfloat fGameLimitedCameraSensitivity = 1.0f;')
+    '\tfloat fCameraYaw = 0.0f;',
+    '\tfloat fCameraYaw = 0.0f;\n'
+    '\tbool bEnableGameLimitedCamera = false;\n'
+    '\tfloat fGameLimitedCameraSensitivity = 1.0f;')
 
 replace("Core/Config.cpp",
-    '\\tConfigSetting("VRFreeCameraSensitivity", SETTING(g_Config, fFreeCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\\n'
-    '\\t\\t.Label(I18NCat::DEVELOPER, "Free camera sensitivity").Range(0.1f, 5.0f, 0.1f),',
-    '\\tConfigSetting("VRFreeCameraSensitivity", SETTING(g_Config, fFreeCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\\n'
-    '\\t\\t.Label(I18NCat::DEVELOPER, "Free camera sensitivity").Range(0.1f, 5.0f, 0.1f),\\n'
-    '\\tConfigSetting("GameLimitedCameraEnabled", SETTING(g_Config, bEnableGameLimitedCamera), false, CfgFlag::PER_GAME)\\n'
-    '\\t\\t.Label(I18NCat::DEVELOPER, "Enable game-limited camera"),\\n'
-    '\\tConfigSetting("GameLimitedCameraSensitivity", SETTING(g_Config, fGameLimitedCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\\n'
-    '\\t\\t.Label(I18NCat::DEVELOPER, "Game camera sensitivity").Range(0.1f, 5.0f, 0.1f),')
+    '\tConfigSetting("VRFreeCameraSensitivity", SETTING(g_Config, fFreeCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\n'
+    '\t\t.Label(I18NCat::DEVELOPER, "Free camera sensitivity").Range(0.1f, 5.0f, 0.1f),',
+    '\tConfigSetting("VRFreeCameraSensitivity", SETTING(g_Config, fFreeCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\n'
+    '\t\t.Label(I18NCat::DEVELOPER, "Free camera sensitivity").Range(0.1f, 5.0f, 0.1f),\n'
+    '\tConfigSetting("GameLimitedCameraEnabled", SETTING(g_Config, bEnableGameLimitedCamera), false, CfgFlag::PER_GAME)\n'
+    '\t\t.Label(I18NCat::DEVELOPER, "Enable game-limited camera"),\n'
+    '\tConfigSetting("GameLimitedCameraSensitivity", SETTING(g_Config, fGameLimitedCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\n'
+    '\t\t.Label(I18NCat::DEVELOPER, "Game camera sensitivity").Range(0.1f, 5.0f, 0.1f),')
 
 old_page = """static void BuildCameraToolsPage(SettingsPage *page) {
     page->Header({ I18NCat::DEVELOPER, "Camera Tools" });
@@ -587,9 +587,9 @@ replace("UI/DeveloperSettingsPages.cpp", old_page, new_page)
 # Public interface for the experimental observer, touch gesture, and GLES matrix path.
 replace("Common/VR/PPSSPPVR.h",
     'void VRFreeCameraMove(float horizontal, float forward, float elapsed);',
-    'void VRFreeCameraMove(float horizontal, float forward, float elapsed);\\n'
-    'void VRGameLimitedCameraObserve(const float *viewMatrix);\\n'
-    'void VRGameLimitedCameraLook(float deltaX, float deltaY);\\n'
+    'void VRFreeCameraMove(float horizontal, float forward, float elapsed);\n'
+    'void VRGameLimitedCameraObserve(const float *viewMatrix);\n'
+    'void VRGameLimitedCameraLook(float deltaX, float deltaY);\n'
     'void VRApplyGameLimitedCameraToView(float *viewMatrix4x3);')
 
 # Learn camera orientation boundaries from the matrix the PSP game actually submits.
@@ -763,30 +763,30 @@ replace("GPU/Common/ShaderUniforms.cpp",
     '\t\t\tVRGameLimitedCameraObserve(gstate.viewMatrix);')
 replace("Common/VR/PPSSPPVR.cpp",
     'void UpdateVRView(float* leftEye, float* rightEye) {',
-    'void UpdateVRView(float* leftEye, float* rightEye) {\\n'
-    '\\tif (!IsVREnabled() && (g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera))\\n'
-    '\\t\\tUpdateVRViewMatrices();')
+    'void UpdateVRView(float* leftEye, float* rightEye) {\n'
+    '\tif (!IsVREnabled() && (g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera))\n'
+    '\t\tUpdateVRViewMatrices();')
 
 # Add the learned, game-derived yaw/pitch offset after the existing free-camera path.
 replace("Common/VR/PPSSPPVR.cpp",
-    '\\tif (flatFreeCamera) {\\n'
-    '\\t\\tXrQuaternionf yaw = XrQuaternionf_CreateFromVectorAngle({0, 1, 0}, ToRadians(g_Config.fCameraYaw));\\n'
-    '\\t\\tinvView.orientation = XrQuaternionf_Multiply(yaw, invView.orientation);\\n'
-    '\\t}\\n\\n'
-    '\\tfloat M[16];',
-    '\\tif (flatFreeCamera) {\\n'
-    '\\t\\tXrQuaternionf yaw = XrQuaternionf_CreateFromVectorAngle({0, 1, 0}, ToRadians(g_Config.fCameraYaw));\\n'
-    '\\t\\tinvView.orientation = XrQuaternionf_Multiply(yaw, invView.orientation);\\n'
-    '\\t}\\n'
-    '\\tif (!IsVREnabled() && g_Config.bEnableGameLimitedCamera) {\\n'
-    '\\t\\tfloat yawOffset = 0.0f;\\n'
-    '\\t\\tfloat pitchOffset = 0.0f;\\n'
-    '\\t\\tGetGameLimitedCameraOffset(&yawOffset, &pitchOffset);\\n'
-    '\\t\\tXrQuaternionf yaw = XrQuaternionf_CreateFromVectorAngle({0, 1, 0}, ToRadians(yawOffset));\\n'
-    '\\t\\tXrQuaternionf pitch = XrQuaternionf_CreateFromVectorAngle({1, 0, 0}, ToRadians(pitchOffset));\\n'
-    '\\t\\tinvView.orientation = XrQuaternionf_Multiply(yaw, XrQuaternionf_Multiply(pitch, invView.orientation));\\n'
-    '\\t}\\n\\n'
-    '\\tfloat M[16];')
+    '\tif (flatFreeCamera) {\n'
+    '\t\tXrQuaternionf yaw = XrQuaternionf_CreateFromVectorAngle({0, 1, 0}, ToRadians(g_Config.fCameraYaw));\n'
+    '\t\tinvView.orientation = XrQuaternionf_Multiply(yaw, invView.orientation);\n'
+    '\t}\n\n'
+    '\tfloat M[16];',
+    '\tif (flatFreeCamera) {\n'
+    '\t\tXrQuaternionf yaw = XrQuaternionf_CreateFromVectorAngle({0, 1, 0}, ToRadians(g_Config.fCameraYaw));\n'
+    '\t\tinvView.orientation = XrQuaternionf_Multiply(yaw, invView.orientation);\n'
+    '\t}\n'
+    '\tif (!IsVREnabled() && g_Config.bEnableGameLimitedCamera) {\n'
+    '\t\tfloat yawOffset = 0.0f;\n'
+    '\t\tfloat pitchOffset = 0.0f;\n'
+    '\t\tGetGameLimitedCameraOffset(&yawOffset, &pitchOffset);\n'
+    '\t\tXrQuaternionf yaw = XrQuaternionf_CreateFromVectorAngle({0, 1, 0}, ToRadians(yawOffset));\n'
+    '\t\tXrQuaternionf pitch = XrQuaternionf_CreateFromVectorAngle({1, 0, 0}, ToRadians(pitchOffset));\n'
+    '\t\tinvView.orientation = XrQuaternionf_Multiply(yaw, XrQuaternionf_Multiply(pitch, invView.orientation));\n'
+    '\t}\n\n'
+    '\tfloat M[16];')
 
 # Let the flat-display VR matrix path activate for this independent mode, without changing normal VR.
 replace("Common/VR/PPSSPPVR.cpp",
@@ -806,20 +806,20 @@ replace("GPU/Common/ShaderUniforms.cpp",
 
 # GLES has its own view-uniform path, so apply the same native-matrix-limited offset there.
 replace("GPU/GLES/ShaderManagerGLES.cpp",
-    '\\tif (dirty & DIRTY_VIEWMATRIX) {\\n'
-    '\\t\\tSetMatrix4x3(render_, &u_view, gstate.viewMatrix);\\n'
-    '\\t}',
-    '\\tif (dirty & DIRTY_VIEWMATRIX) {\\n'
-    '\\t\\tif (g_Config.bEnableGameLimitedCamera) {\\n'
-    '\\t\\t\\tfloat limitedView[12];\\n'
-    '\\t\\t\\tmemcpy(limitedView, gstate.viewMatrix, sizeof(limitedView));\\n'
-    '\\t\\t\\tVRGameLimitedCameraObserve(gstate.viewMatrix);\\n'
-    '\\t\\t\\tVRApplyGameLimitedCameraToView(limitedView);\\n'
-    '\\t\\t\\tSetMatrix4x3(render_, &u_view, limitedView);\\n'
-    '\\t\\t} else {\\n'
-    '\\t\\t\\tSetMatrix4x3(render_, &u_view, gstate.viewMatrix);\\n'
-    '\\t\\t}\\n'
-    '\\t}')
+    '\tif (dirty & DIRTY_VIEWMATRIX) {\n'
+    '\t\tSetMatrix4x3(render_, &u_view, gstate.viewMatrix);\n'
+    '\t}',
+    '\tif (dirty & DIRTY_VIEWMATRIX) {\n'
+    '\t\tif (g_Config.bEnableGameLimitedCamera) {\n'
+    '\t\t\tfloat limitedView[12];\n'
+    '\t\t\tmemcpy(limitedView, gstate.viewMatrix, sizeof(limitedView));\n'
+    '\t\t\tVRGameLimitedCameraObserve(gstate.viewMatrix);\n'
+    '\t\t\tVRApplyGameLimitedCameraToView(limitedView);\n'
+    '\t\t\tSetMatrix4x3(render_, &u_view, limitedView);\n'
+    '\t\t} else {\n'
+    '\t\t\tSetMatrix4x3(render_, &u_view, gstate.viewMatrix);\n'
+    '\t\t}\n'
+    '\t}')
 
 # Keep the existing free-camera gesture intact and add a separate matrix-limited gesture.
 
@@ -889,39 +889,39 @@ private:
 
 '''
 replace("UI/GamepadEmu.cpp",
-    '    float lastY_ = 0.0f;\\n};\\n\\nUI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {',
-    '    float lastY_ = 0.0f;\\n};\\n\\n' + game_limited_gesture + 'UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {')
+    '    float lastY_ = 0.0f;\n};\n\nUI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {',
+    '    float lastY_ = 0.0f;\n};\n\n' + game_limited_gesture + 'UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {')
 
 # Add the gesture when touch controls are hidden too.
 replace("UI/GamepadEmu.cpp",
-    '\\tif (!g_Config.bShowTouchControls) {\\n'
-    '\\t\\tif (g_Config.bEnableFreeCamera) {\\n'
-    '\\t\\t\\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
-    '\\t\\t}\\n'
-    '\\t\\treturn;\\n'
-    '\\t}',
-    '\\tif (!g_Config.bShowTouchControls) {\\n'
-    '\\t\\tif (g_Config.bEnableFreeCamera) {\\n'
-    '\\t\\t\\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
-    '\\t\\t}\\n'
-    '\\t\\tif (g_Config.bEnableGameLimitedCamera) {\\n'
-    '\\t\\t\\tAdd(new GameLimitedCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
-    '\\t\\t}\\n'
-    '\\t\\treturn;\\n'
-    '\\t}')
+    '\tif (!g_Config.bShowTouchControls) {\n'
+    '\t\tif (g_Config.bEnableFreeCamera) {\n'
+    '\t\t\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
+    '\t\t}\n'
+    '\t\treturn;\n'
+    '\t}',
+    '\tif (!g_Config.bShowTouchControls) {\n'
+    '\t\tif (g_Config.bEnableFreeCamera) {\n'
+    '\t\t\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
+    '\t\t}\n'
+    '\t\tif (g_Config.bEnableGameLimitedCamera) {\n'
+    '\t\t\tAdd(new GameLimitedCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
+    '\t\t}\n'
+    '\t\treturn;\n'
+    '\t}')
 
 replace("UI/GamepadEmu.cpp",
-    '\\tif (g_Config.bEnableFreeCamera) {\\n'
-    '\\t\\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
-    '\\t}\\n\\n'
-    '\\t// Add the two gesture zones.',
-    '\\tif (g_Config.bEnableFreeCamera) {\\n'
-    '\\t\\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
-    '\\t}\\n'
-    '\\tif (g_Config.bEnableGameLimitedCamera) {\\n'
-    '\\t\\tAdd(new GameLimitedCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
-    '\\t}\\n\\n'
-    '\\t// Add the two gesture zones.')
+    '\tif (g_Config.bEnableFreeCamera) {\n'
+    '\t\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
+    '\t}\n\n'
+    '\t// Add the two gesture zones.',
+    '\tif (g_Config.bEnableFreeCamera) {\n'
+    '\t\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
+    '\t}\n'
+    '\tif (g_Config.bEnableGameLimitedCamera) {\n'
+    '\t\tAdd(new GameLimitedCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
+    '\t}\n\n'
+    '\t// Add the two gesture zones.')
 
 
 # Localize the experimental camera section and its controls in every shipped language.
@@ -950,18 +950,18 @@ def add_game_limited_camera_translations():
         if len(values) != len(GAME_LIMITED_CAMERA_KEYS):
             raise SystemExit(f"{path}: expected {len(GAME_LIMITED_CAMERA_KEYS)} translated strings.")
         data = path.read_text(encoding="utf-8")
-        match = re.search(r"(?m)^\\[Developer\\][ \\t]*\\r?\\n", data)
+        match = re.search(r"(?m)^\[Developer\][ \t]*\r?\n", data)
         if not match:
             raise SystemExit(f"{path}: [Developer] translation section not found.")
-        next_section = re.search(r"(?m)^\\[", data[match.end():])
+        next_section = re.search(r"(?m)^\[", data[match.end():])
         section_end = match.end() + next_section.start() if next_section else len(data)
         section = data[match.end():section_end]
         additions = []
         for key, value in zip(GAME_LIMITED_CAMERA_KEYS, values):
-            if not re.search(rf"(?m)^{re.escape(key)}[ \\t]*=", section):
+            if not re.search(rf"(?m)^{re.escape(key)}[ \t]*=", section):
                 additions.append(f"{key} = {value}")
         if additions:
-            section = section.rstrip("\\r\\n") + "\\n" + "\\n".join(additions) + "\\n\\n"
+            section = section.rstrip("\r\n") + "\n" + "\n".join(additions) + "\n\n"
             data = data[:match.end()] + section + data[section_end:]
             path.write_text(data, encoding="utf-8")
     print(f"Added game-limited camera translations to {len(language_files)} language files.")
