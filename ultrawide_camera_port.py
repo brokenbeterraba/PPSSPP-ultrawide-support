@@ -718,8 +718,8 @@ private:
 
 '''
 replace("UI/GamepadEmu.cpp",
-    '    int lastY_ = 0.0f;\n};\n\nUI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {',
-    '    int lastY_ = 0.0f;\n};\n\n' + game_limited_class + 'UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {')
+    '    float lastY_ = 0.0f;\n};\n\nUI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {',
+    '    float lastY_ = 0.0f;\n};\n\n' + game_limited_class + 'UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {')
 
 # Include the new drag handler even when the on-screen PSP controls are hidden.
 replace("UI/GamepadEmu.cpp",
@@ -784,18 +784,18 @@ def add_game_limited_camera_translations():
         if len(values) != len(GAME_LIMITED_CAMERA_KEYS):
             raise SystemExit(f"{path}: expected {len(GAME_LIMITED_CAMERA_KEYS)} translated strings.")
         data = path.read_text(encoding="utf-8")
-        match = re.search(r"(?m)^\\[Developer\\][ \\t]*\\r?\\n", data)
+        match = re.search(r"(?m)^\[Developer\][ \t]*\r?\n", data)
         if not match:
             raise SystemExit(f"{path}: [Developer] translation section not found.")
-        next_section = re.search(r"(?m)^\\[", data[match.end():])
+        next_section = re.search(r"(?m)^\[", data[match.end():])
         section_end = match.end() + next_section.start() if next_section else len(data)
         section = data[match.end():section_end]
         additions = []
         for key, value in zip(GAME_LIMITED_CAMERA_KEYS, values):
-            if not re.search(rf"(?m)^{re.escape(key)}[ \\t]*=", section):
+            if not re.search(rf"(?m)^{re.escape(key)}[ \t]*=", section):
                 additions.append(f"{key} = {value}")
         if additions:
-            section = section.rstrip("\\r\\n") + "\\n" + "\\n".join(additions) + "\\n\\n"
+            section = section.rstrip("\r\n") + "\n" + "\n".join(additions) + "\n\n"
             data = data[:match.end()] + section + data[section_end:]
             path.write_text(data, encoding="utf-8")
     print(f"Added game-limited camera translations to {len(language_files)} language files.")
