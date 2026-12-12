@@ -2,12 +2,12 @@
 
 ## Status
 
-The port is built against PPSSPP commit `9df234450ea58f1505a5b73f4efa79b4202ebd04`. Android compilation is automated; runtime validation on physical devices is still required.
+The port is based on the official PPSSPP v2.0 release (`30ac244e064748164c2ea4a135a597761aa1ab63`). Android and Windows builds are automated; runtime validation on physical devices is still required.
 
 ## Display behavior
 
 - **Graphics → Screen aspect ratio:** disabled, Automatic, or Custom.
-- **Automatic:** follows the current output frame and orientation (phone, tablet, or PC monitor).
+- **Automatic:** follows the current output frame and orientation (phone, tablet, foldable phone, or PC monitor). Rotation and window-size changes must invalidate the projection so the next frame uses the new aspect ratio.
 - **Custom:** uses the selected final display ratio.
 - The output rectangle and 3D perspective are adjusted together. Automatic mode fills the available display area, including the former 16:9 side bars.
 - The perspective reveals more of the 3D scene instead of stretching the rendered image.
@@ -22,7 +22,7 @@ The port is built against PPSSPP commit `9df234450ea58f1505a5b73f4efa79b4202ebd0
 ## Rendering integration
 
 - **Vulkan:** reuses PPSSPP's existing VR view/projection matrix and uniform path. No new VR camera, headset runtime, or OpenXR session is created.
-- **OpenGL/GLES:** applies the same perspective adjustment at the existing projection-uniform upload point in `GPU/GLES/ShaderManagerGLES.cpp`, refreshing it when output size, orientation, or settings change.
+- **OpenGL/GLES:** applies the same perspective adjustment at the existing projection-uniform upload point in `GPU/GLES/ShaderManagerGLES.cpp`. The cache tracks both the output aspect and the physical device orientation, so portrait/landscape transitions and foldable-window changes refresh the projection even when the ratio itself is unchanged.
 - **All display backends:** `GPU/Common/PresentationCommon.cpp` adjusts the final output rectangle so the rendered area and perspective use the same aspect ratio.
 
 ## Main files
