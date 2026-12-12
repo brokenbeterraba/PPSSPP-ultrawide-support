@@ -45,7 +45,7 @@ jobs:
           git diff --check
           grep -F "NATIVE_CAMERA_PROBE" Core/HLE/sceCtrl.cpp
           grep -F "bEnableNativeCameraProbe" Core/Config.h
-          grep -F "Enable native camera probe (diagnostic)" UI/DeveloperSettingsPages.cpp
+          grep -F "Enable native camera probe (diagnostic)" Core/Config.cpp
           git diff --stat
 
       - name: Set up Java 17
