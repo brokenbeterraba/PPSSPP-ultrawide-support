@@ -47,11 +47,18 @@ jobs:
           git fetch --no-recurse-submodules --force upstream \
             '+refs/tags/v*:refs/tags/v*'
 
-          TAG="$(git describe --tags --match 'v[0-9]*' --abbrev=0)"
+          # Some fork branches are based on a project tag that is not an
+          # ancestor of the current branch. Do not let git describe's non-zero
+          # exit abort the APK workflow in that case.
+          TAG="$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || true)"
 
           if [ -z "$TAG" ]; then
-            echo "::error::Nenhuma tag oficial v* alcancavel pelo commit."
-            exit 1
+            TAG="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)"
+            if [ -z "$TAG" ]; then
+              echo "::error::Nenhuma tag v* local ou oficial foi encontrada."
+              exit 1
+            fi
+            echo "::warning::No reachable version tag; using $TAG as the numeric base."
           fi
 
           COUNT="$(git rev-list "${TAG}..HEAD" --count)"
