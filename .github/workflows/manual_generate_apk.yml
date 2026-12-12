@@ -1,6 +1,9 @@
 name: Manual Generate Android APK
 
 on:
+  push:
+    branches:
+      - experiment/automatic-camera-telemetry
   workflow_dispatch:
     inputs:
       buildVariant:
@@ -20,7 +23,7 @@ permissions:
 
 jobs:
   apk:
-    name: Generate ${{ github.event.inputs.buildVariant || 'NormalOptimized' }} APK
+    name: Generate ${{ github.event.inputs.buildVariant || 'LegacyOptimized' }} APK
     runs-on: ubuntu-24.04
     timeout-minutes: 120
 
@@ -113,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          VARIANT="${{ github.event.inputs.buildVariant || 'NormalOptimized' }}"
+          VARIANT="${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}"
 
           echo "Compilando variante: $VARIANT"
 
@@ -150,7 +153,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-build
+          name: android-${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}-build
           path: ppsspp/*.apk
           if-no-files-found: error
           retention-days: 14
