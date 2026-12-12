@@ -1,0 +1,91 @@
+name: Experimental Game-Limited Camera - Android Legacy
+
+on:
+  push:
+    branches:
+      - experiment/game-limited-camera
+    paths:
+      - ultrawide_camera_port.py
+      - .github/workflows/test-game-limited-camera-legacy.yml
+
+permissions:
+  contents: read
+
+jobs:
+  android-legacy:
+    name: Android LegacyOptimized experimental APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout experimental patch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: port
+
+      - name: Checkout pinned official PPSSPP source
+        uses: actions/checkout@v7
+        with:
+          repository: hrydgard/ppsspp
+          ref: 30ac244e064748164c2ea4a135a597761aa1ab63
+          fetch-depth: 0
+          submodules: recursive
+          path: ppsspp
+
+      - name: Validate and apply experimental patch
+        working-directory: ppsspp
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile ../port/ultrawide_camera_port.py
+          python3 ../port/ultrawide_camera_port.py
+          git diff --check
+          git diff --stat
+          test -f assets/lang/pt_BR.ini
+          grep -F "Câmera com limites do jogo" assets/lang/pt_BR.ini
+          grep -F "Game-limited camera" assets/lang/en_US.ini
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android NDK r29
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779
+        with:
+          ndk-version: r29
+
+      - name: Build Android LegacyOptimized
+        working-directory: ppsspp
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :android:assembleLegacyOptimized --stacktrace
+
+      - name: Package experimental APK and checksum
+        working-directory: ppsspp
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifact
+          APK="$(find android/build/outputs/apk -type f -name '*.apk' ! -path '*androidTest*' -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "::error::Legacy APK not found."
+            find android/build -type f -name '*.apk' -print || true
+            exit 1
+          fi
+          cp "$APK" artifact/PPSSPP-Game-Limited-Camera-Android-Legacy.apk
+          sha256sum artifact/*.apk > artifact/SHA256SUMS.txt
+          ls -lh artifact/
+          cat artifact/SHA256SUMS.txt
+
+      - name: Upload test artifact (no Release)
+        uses: actions/upload-artifact@v7
+        with:
+          name: Experimental-Game-Limited-Camera-Android-Legacy
+          path: ppsspp/artifact/*
+          if-no-files-found: error
+          retention-days: 30
