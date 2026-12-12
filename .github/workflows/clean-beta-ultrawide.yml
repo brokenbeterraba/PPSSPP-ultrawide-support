@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hrydgard/ppsspp
-          ref: 9df234450ea58f1505a5b73f4efa79b4202ebd04
+          ref: 30ac244e064748164c2ea4a135a597761aa1ab63
           fetch-depth: 0
           submodules: recursive
           path: ppsspp
@@ -77,6 +77,70 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  android-legacy:
+    name: Android LegacyOptimized APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout this project's port script
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: port
+
+      - name: Checkout latest PPSSPP source
+        uses: actions/checkout@v7
+        with:
+          repository: hrydgard/ppsspp
+          ref: 30ac244e064748164c2ea4a135a597761aa1ab63
+          fetch-depth: 0
+          submodules: recursive
+          path: ppsspp
+
+      - name: Apply Screen Aspect Ratio and Camera Tools port
+        working-directory: ppsspp
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ../port/ultrawide_camera_port.py
+          git diff --check
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android NDK r29
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779
+        with:
+          ndk-version: r29
+
+      - name: Build Android LegacyOptimized APK
+        working-directory: ppsspp
+        run: ./gradlew --no-daemon :android:assembleLegacyOptimized --stacktrace
+
+      - name: Package and checksum APK
+        working-directory: ppsspp
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifact
+          APK="$(find android/build/outputs/apk -type f -name '*.apk' ! -path '*androidTest*' -print -quit)"
+          test -n "$APK"
+          cp "$APK" artifact/PPSSPP-Display-Aspect-CameraTools-Android-Legacy.apk
+          sha256sum artifact/*.apk > artifact/SHA256SUMS.txt
+          ls -lh artifact/
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: PPSSPP-Display-Aspect-CameraTools-Android-Legacy
+          path: ppsspp/artifact/*
+          if-no-files-found: error
+          retention-days: 30
+
   windows:
     name: Windows x64 Release
     runs-on: windows-latest
@@ -92,7 +156,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hrydgard/ppsspp
-          ref: 9df234450ea58f1505a5b73f4efa79b4202ebd04
+          ref: 30ac244e064748164c2ea4a135a597761aa1ab63
           fetch-depth: 0
           submodules: recursive
           path: ppsspp
@@ -139,7 +203,7 @@ jobs:
 
   publish-release:
     name: Publish Android + Windows preview release
-    needs: [android, windows]
+    needs: [android, android-legacy, windows]
     runs-on: ubuntu-latest
     steps:
       - name: Download Android artifact
@@ -147,6 +211,12 @@ jobs:
         with:
           name: PPSSPP-Display-Aspect-CameraTools-Android
           path: release/android
+
+      - name: Download Android Legacy artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: PPSSPP-Display-Aspect-CameraTools-Android-Legacy
+          path: release/android-legacy
 
       - name: Download Windows artifact
         uses: actions/download-artifact@v8
@@ -161,6 +231,8 @@ jobs:
           mkdir -p release/assets
           cp release/android/*.apk release/assets/
           cp release/android/SHA256SUMS.txt release/assets/ANDROID-SHA256SUMS.txt
+          cp release/android-legacy/*.apk release/assets/
+          cp release/android-legacy/SHA256SUMS.txt release/assets/ANDROID-LEGACY-SHA256SUMS.txt
           cp release/windows/SHA256SUMS.txt release/assets/WINDOWS-SHA256SUMS.txt
           (cd release/windows && zip -r ../assets/PPSSPP-Display-Aspect-CameraTools-Windows-x64.zip .)
           (cd release/assets && sha256sum *.apk *.zip > SHA256SUMS.txt)
@@ -175,9 +247,9 @@ jobs:
       - name: Publish GitHub preview release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.20.4-display-aspect-camera-tools
+          tag_name: v2.0-display-aspect-camera-tools
           target_commitish: ${{ github.sha }}
-          name: PPSSPP Display Aspect Ratio + Camera Tools
+          name: PPSSPP v2.0 - Dynamic Display Aspect Ratio + Camera Tools
           body_path: release-notes/docs/ReleaseNotes-Display-Aspect-Camera-Tools.md
           prerelease: true
           draft: false
