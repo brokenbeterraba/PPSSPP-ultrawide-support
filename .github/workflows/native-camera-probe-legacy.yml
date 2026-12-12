@@ -66,7 +66,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon :android:assembleLegacyOptimized --stacktrace
+          # The upstream shallow checkout has no version tags, so git-derived versionCode
+          # falls back to zero. Supply a valid monotonically increasing v2.0 test code.
+          version_code=$((200000000 + GITHUB_RUN_NUMBER))
+          version_name="2.0-native-camera-probe.${GITHUB_RUN_NUMBER}"
+          ./gradlew --no-daemon \
+            -PANDROID_VERSION_CODE="${version_code}" \
+            -PANDROID_VERSION_NAME="${version_name}" \
+            :android:assembleLegacyOptimized --stacktrace
 
       - name: Package APK and checksum
         working-directory: ppsspp
