@@ -556,31 +556,33 @@ replace("Core/Config.cpp",
     '\t\t.Label(I18NCat::DEVELOPER, "Game camera sensitivity").Range(0.1f, 5.0f, 0.1f),')
 
 old_page = """static void BuildCameraToolsPage(SettingsPage *page) {
-    page->Header({ I18NCat::DEVELOPER, "Camera Tools" });
-    page->Setting(&g_Config.bEnableFreeCamera).OnChange([](UI::EventParams &) {
-        System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
-        System_PostUIMessage(UIMessage::RECREATE_VIEWS);
-    });
-    page->Setting(&g_Config.fFreeCameraSensitivity).Enabled(&g_Config.bEnableFreeCamera);
+	page->Header({ I18NCat::DEVELOPER, "Camera Tools" });
+	page->Setting(&g_Config.bEnableFreeCamera).OnChange([](UI::EventParams &) {
+		System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
+		System_PostUIMessage(UIMessage::RECREATE_VIEWS);
+	});
+	page->Setting(&g_Config.fFreeCameraSensitivity).Enabled(&g_Config.bEnableFreeCamera);
 }"""
 new_page = """static void BuildCameraToolsPage(SettingsPage *page) {
-    page->Header({ I18NCat::DEVELOPER, "Camera Tools" });
-    page->Setting(&g_Config.bEnableFreeCamera).OnChange([](UI::EventParams &) {
-        if (g_Config.bEnableFreeCamera)
-            g_Config.bEnableGameLimitedCamera = false;
-        System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
-        System_PostUIMessage(UIMessage::RECREATE_VIEWS);
-    });
-    page->Setting(&g_Config.fFreeCameraSensitivity).Enabled(&g_Config.bEnableFreeCamera);
+	page->Header({ I18NCat::DEVELOPER, "Camera Tools" });
+	page->Setting(&g_Config.bEnableFreeCamera).OnChange([](UI::EventParams &) {
+		if (g_Config.bEnableFreeCamera)
+			g_Config.bEnableGameLimitedCamera = false;
+		VRGameLimitedCameraReset();
+		System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
+		System_PostUIMessage(UIMessage::RECREATE_VIEWS);
+	});
+	page->Setting(&g_Config.fFreeCameraSensitivity).Enabled(&g_Config.bEnableFreeCamera);
 
-    page->Header({ I18NCat::DEVELOPER, "Game-limited camera" });
-    page->Setting(&g_Config.bEnableGameLimitedCamera).OnChange([](UI::EventParams &) {
-        if (g_Config.bEnableGameLimitedCamera)
-            g_Config.bEnableFreeCamera = false;
-        System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
-        System_PostUIMessage(UIMessage::RECREATE_VIEWS);
-    });
-    page->Setting(&g_Config.fGameLimitedCameraSensitivity).Enabled(&g_Config.bEnableGameLimitedCamera);
+	page->Header({ I18NCat::DEVELOPER, "Game-limited camera" });
+	page->Setting(&g_Config.bEnableGameLimitedCamera).OnChange([](UI::EventParams &) {
+		if (g_Config.bEnableGameLimitedCamera)
+			g_Config.bEnableFreeCamera = false;
+		VRGameLimitedCameraReset();
+		System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
+		System_PostUIMessage(UIMessage::RECREATE_VIEWS);
+	});
+	page->Setting(&g_Config.fGameLimitedCameraSensitivity).Enabled(&g_Config.bEnableGameLimitedCamera);
 }"""
 replace("UI/DeveloperSettingsPages.cpp", old_page, new_page)
 
@@ -593,6 +595,10 @@ replace("Common/VR/PPSSPPVR.h",
     'void VRApplyGameLimitedCameraToView(float *viewMatrix4x3);')
 
 # Learn camera orientation boundaries from the matrix the PSP game actually submits.
+replace("Common/VR/PPSSPPVR.cpp",
+    '#include <cmath>',
+    '#include <cmath>\\n#include <algorithm>')
+
 replace("Common/VR/PPSSPPVR.cpp",
     'bool IsFlatVRScene() {',
     r'''namespace {
@@ -643,6 +649,11 @@ static void GetGameLimitedCameraOffset(float *yaw, float *pitch) {
     *yaw = targetYaw - gameLimitedCamera.currentYaw;
     *pitch = targetPitch - gameLimitedCamera.currentPitch;
 }
+}
+
+void VRGameLimitedCameraReset() {
+    std::lock_guard<std::mutex> guard(gameLimitedCameraMutex);
+    gameLimitedCamera = {};
 }
 
 void VRGameLimitedCameraObserve(const float *viewMatrix) {
@@ -794,9 +805,8 @@ replace("Common/VR/PPSSPPVR.cpp",
     'g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera',
     expected=2)
 replace("Common/VR/PPSSPPVR.cpp",
-    '!IsVREnabled() && g_Config.bEnableFreeCamera',
-    '!IsVREnabled() && (g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera)',
-    expected=1)
+    'if (!IsVREnabled() && g_Config.bEnableFreeCamera) {',
+    'if (!IsVREnabled() && (g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera)) {')
 replace("GPU/Vulkan/GPU_Vulkan.cpp",
     'g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera',
     'g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera')
