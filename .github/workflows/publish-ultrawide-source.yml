@@ -1,4 +1,4 @@
-name: Publish patched PPSSPP source branch
+name: Generate patched PPSSPP v2.0 source patch
 
 on:
   push:
@@ -33,10 +33,8 @@ jobs:
         working-directory: ppsspp
         run: python3 ../port/ultrawide_camera_port.py
 
-      - name: Publish only the modified source files to a dedicated branch
+      - name: Generate a reproducible patch against official PPSSPP v2.0
         working-directory: ppsspp
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -50,5 +48,11 @@ jobs:
             GPU/GLES/ShaderManagerGLES.cpp GPU/GLES/ShaderManagerGLES.h UI/GamepadEmu.cpp
           git diff --cached --check
           git commit -m "Implement Screen Aspect Ratio and Camera Tools on PPSSPP"
-          git remote add fork "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force fork HEAD:refs/heads/display-aspect-camera-tools
+          git format-patch -1 --stdout > ../port/PPSSPP-v2.0-Display-Aspect-CameraTools.patch
+
+      - name: Upload reproducible source patch
+        uses: actions/upload-artifact@v7
+        with:
+          name: PPSSPP-v2.0-Display-Aspect-CameraTools-Source
+          path: port/PPSSPP-v2.0-Display-Aspect-CameraTools.patch
+          if-no-files-found: error
