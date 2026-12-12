@@ -533,70 +533,301 @@ replace("GPU/GLES/ShaderManagerGLES.cpp",
     '\tdirtyUniforms = 0;')
 
 
-# Experimental input-driven camera. This is intentionally separate from the original matrix-based free camera.
+
+# Experimental camera movement constrained by the game's observed view-matrix range.
+# This does NOT synthesize D-pad or analog-stick input. It observes the camera matrix
+# emitted by the game's GE commands and restricts the external look offset to the
+# angular envelope that the game has actually produced during this session.
+
 replace("Core/Config.h",
-    '\tfloat fCameraYaw = 0.0f;',
-    '\tfloat fCameraYaw = 0.0f;\n'
-    '\tbool bEnableGameLimitedCamera = false;\n'
-    '\tint iGameLimitedCameraInputMode = 0;  // 0 = D-pad, 1 = right analog.\n'
-    '\tfloat fGameLimitedCameraSensitivity = 1.0f;')
+    '\\tfloat fCameraYaw = 0.0f;',
+    '\\tfloat fCameraYaw = 0.0f;\\n'
+    '\\tbool bEnableGameLimitedCamera = false;\\n'
+    '\\tfloat fGameLimitedCameraSensitivity = 1.0f;')
 
 replace("Core/Config.cpp",
-    'static constexpr const char *screenAspectModeNames[] = { "Automatic", "Custom" };',
-    'static constexpr const char *screenAspectModeNames[] = { "Automatic", "Custom" };\n'
-    'static constexpr const char *gameLimitedCameraInputModeNames[] = { "Directional pad (D-pad)", "Right analog stick" };')
-replace("Core/Config.cpp",
-    '\tConfigSetting("VRFreeCameraSensitivity", SETTING(g_Config, fFreeCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\n'
-    '\t\t.Label(I18NCat::DEVELOPER, "Free camera sensitivity").Range(0.1f, 5.0f, 0.1f),',
-    '\tConfigSetting("VRFreeCameraSensitivity", SETTING(g_Config, fFreeCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\n'
-    '\t\t.Label(I18NCat::DEVELOPER, "Free camera sensitivity").Range(0.1f, 5.0f, 0.1f),\n'
-    '\tConfigSetting("GameLimitedCameraEnabled", SETTING(g_Config, bEnableGameLimitedCamera), false, CfgFlag::PER_GAME)\n'
-    '\t\t.Label(I18NCat::DEVELOPER, "Enable game-limited camera"),\n'
-    '\tConfigSetting("GameLimitedCameraInputMode", SETTING(g_Config, iGameLimitedCameraInputMode), 0, CfgFlag::PER_GAME)\n'
-    '\t\t.Label(I18NCat::DEVELOPER, "Game camera input").Choices(gameLimitedCameraInputModeNames),\n'
-    '\tConfigSetting("GameLimitedCameraSensitivity", SETTING(g_Config, fGameLimitedCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\n'
-    '\t\t.Label(I18NCat::DEVELOPER, "Game camera sensitivity").Range(0.1f, 5.0f, 0.1f),')
+    '\\tConfigSetting("VRFreeCameraSensitivity", SETTING(g_Config, fFreeCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\\n'
+    '\\t\\t.Label(I18NCat::DEVELOPER, "Free camera sensitivity").Range(0.1f, 5.0f, 0.1f),',
+    '\\tConfigSetting("VRFreeCameraSensitivity", SETTING(g_Config, fFreeCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\\n'
+    '\\t\\t.Label(I18NCat::DEVELOPER, "Free camera sensitivity").Range(0.1f, 5.0f, 0.1f),\\n'
+    '\\tConfigSetting("GameLimitedCameraEnabled", SETTING(g_Config, bEnableGameLimitedCamera), false, CfgFlag::PER_GAME)\\n'
+    '\\t\\t.Label(I18NCat::DEVELOPER, "Enable game-limited camera"),\\n'
+    '\\tConfigSetting("GameLimitedCameraSensitivity", SETTING(g_Config, fGameLimitedCameraSensitivity), 1.0f, CfgFlag::PER_GAME)\\n'
+    '\\t\\t.Label(I18NCat::DEVELOPER, "Game camera sensitivity").Range(0.1f, 5.0f, 0.1f),')
 
 old_page = """static void BuildCameraToolsPage(SettingsPage *page) {
-	page->Header({ I18NCat::DEVELOPER, "Camera Tools" });
-	page->Setting(&g_Config.bEnableFreeCamera).OnChange([](UI::EventParams &) {
-		System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
-		System_PostUIMessage(UIMessage::RECREATE_VIEWS);
-	});
-	page->Setting(&g_Config.fFreeCameraSensitivity).Enabled(&g_Config.bEnableFreeCamera);
+    page->Header({ I18NCat::DEVELOPER, "Camera Tools" });
+    page->Setting(&g_Config.bEnableFreeCamera).OnChange([](UI::EventParams &) {
+        System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
+        System_PostUIMessage(UIMessage::RECREATE_VIEWS);
+    });
+    page->Setting(&g_Config.fFreeCameraSensitivity).Enabled(&g_Config.bEnableFreeCamera);
 }"""
 new_page = """static void BuildCameraToolsPage(SettingsPage *page) {
-	page->Header({ I18NCat::DEVELOPER, "Camera Tools" });
-	page->Setting(&g_Config.bEnableFreeCamera).OnChange([](UI::EventParams &) {
-		if (g_Config.bEnableFreeCamera)
-			g_Config.bEnableGameLimitedCamera = false;
-		System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
-		System_PostUIMessage(UIMessage::RECREATE_VIEWS);
-	});
-	page->Setting(&g_Config.fFreeCameraSensitivity).Enabled(&g_Config.bEnableFreeCamera);
+    page->Header({ I18NCat::DEVELOPER, "Camera Tools" });
+    page->Setting(&g_Config.bEnableFreeCamera).OnChange([](UI::EventParams &) {
+        if (g_Config.bEnableFreeCamera)
+            g_Config.bEnableGameLimitedCamera = false;
+        System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
+        System_PostUIMessage(UIMessage::RECREATE_VIEWS);
+    });
+    page->Setting(&g_Config.fFreeCameraSensitivity).Enabled(&g_Config.bEnableFreeCamera);
 
-	page->Header({ I18NCat::DEVELOPER, "Game-limited camera" });
-	page->Setting(&g_Config.bEnableGameLimitedCamera).OnChange([](UI::EventParams &) {
-		if (g_Config.bEnableGameLimitedCamera)
-			g_Config.bEnableFreeCamera = false;
-		System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
-		System_PostUIMessage(UIMessage::RECREATE_VIEWS);
-	});
-	page->Setting(&g_Config.iGameLimitedCameraInputMode).Enabled(&g_Config.bEnableGameLimitedCamera);
-	page->Setting(&g_Config.fGameLimitedCameraSensitivity).Enabled(&g_Config.bEnableGameLimitedCamera);
+    page->Header({ I18NCat::DEVELOPER, "Game-limited camera" });
+    page->Setting(&g_Config.bEnableGameLimitedCamera).OnChange([](UI::EventParams &) {
+        if (g_Config.bEnableGameLimitedCamera)
+            g_Config.bEnableFreeCamera = false;
+        System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
+        System_PostUIMessage(UIMessage::RECREATE_VIEWS);
+    });
+    page->Setting(&g_Config.fGameLimitedCameraSensitivity).Enabled(&g_Config.bEnableGameLimitedCamera);
 }"""
 replace("UI/DeveloperSettingsPages.cpp", old_page, new_page)
 
-# Do not allow the two full-screen drag handlers to drive different camera systems at once.
-replace("UI/GamepadEmu.cpp",
-    'if (!g_Config.bEnableFreeCamera || input.id < 0 || input.id >= TOUCH_MAX_POINTERS) {',
-    'if (!g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera || input.id < 0 || input.id >= TOUCH_MAX_POINTERS) {')
+# Public interface for the experimental observer, touch gesture, and GLES matrix path.
+replace("Common/VR/PPSSPPVR.h",
+    'void VRFreeCameraMove(float horizontal, float forward, float elapsed);',
+    'void VRFreeCameraMove(float horizontal, float forward, float elapsed);\\n'
+    'void VRGameLimitedCameraObserve(const float *viewMatrix);\\n'
+    'void VRGameLimitedCameraLook(float deltaX, float deltaY);\\n'
+    'void VRApplyGameLimitedCameraToView(float *viewMatrix4x3);')
 
-# Insert a separate touch gesture that sends normal PSP D-pad/right-stick input to the game.
-game_limited_class = r'''class GameLimitedCameraGesture final : public GamepadComponent {
+# Learn camera orientation boundaries from the matrix the PSP game actually submits.
+replace("Common/VR/PPSSPPVR.cpp",
+    'bool IsFlatVRScene() {',
+    r'''namespace {
+struct GameLimitedCameraState {
+    bool enabledLastFrame = false;
+    bool hasReference = false;
+    bool hasPrevious = false;
+    bool hasTarget = false;
+    float referencePitch = 0.0f;
+    float previousRawYaw = 0.0f;
+    float currentYaw = 0.0f;
+    float currentPitch = 0.0f;
+    float minYaw = 0.0f;
+    float maxYaw = 0.0f;
+    float minPitch = 0.0f;
+    float maxPitch = 0.0f;
+    float targetYaw = 0.0f;
+    float targetPitch = 0.0f;
+};
+
+static GameLimitedCameraState gameLimitedCamera;
+static std::mutex gameLimitedCameraMutex;
+
+static float WrapCameraDegrees(float angle) {
+    angle = fmodf(angle + 180.0f, 360.0f);
+    if (angle < 0.0f)
+        angle += 360.0f;
+    return angle - 180.0f;
+}
+
+static void ResetGameLimitedCameraState(float rawYaw, float rawPitch) {
+    gameLimitedCamera = {};
+    gameLimitedCamera.enabledLastFrame = true;
+    gameLimitedCamera.hasReference = true;
+    gameLimitedCamera.hasPrevious = true;
+    gameLimitedCamera.referencePitch = rawPitch;
+    gameLimitedCamera.previousRawYaw = rawYaw;
+}
+
+static void GetGameLimitedCameraOffset(float *yaw, float *pitch) {
+    std::lock_guard<std::mutex> guard(gameLimitedCameraMutex);
+    *yaw = 0.0f;
+    *pitch = 0.0f;
+    if (!g_Config.bEnableGameLimitedCamera || !gameLimitedCamera.hasTarget)
+        return;
+    const float targetYaw = std::clamp(gameLimitedCamera.targetYaw, gameLimitedCamera.minYaw, gameLimitedCamera.maxYaw);
+    const float targetPitch = std::clamp(gameLimitedCamera.targetPitch, gameLimitedCamera.minPitch, gameLimitedCamera.maxPitch);
+    *yaw = targetYaw - gameLimitedCamera.currentYaw;
+    *pitch = targetPitch - gameLimitedCamera.currentPitch;
+}
+}
+
+void VRGameLimitedCameraObserve(const float *viewMatrix) {
+    if (!g_Config.bEnableGameLimitedCamera || !viewMatrix)
+        return;
+
+    // Same forward-vector convention used by PSPViewDirection() in TransformCommon.h.
+    const float fx = viewMatrix[2];
+    const float fy = viewMatrix[5];
+    const float fz = viewMatrix[8];
+    if (!std::isfinite(fx) || !std::isfinite(fy) || !std::isfinite(fz))
+        return;
+    const float length = sqrtf(fx * fx + fy * fy + fz * fz);
+    if (length < 0.5f || length > 1.5f)
+        return;
+
+    const float rawYaw = atan2f(fx, fz) * (180.0f / 3.14159265358979323846f);
+    const float rawPitch = atan2f(fy, sqrtf(fx * fx + fz * fz)) * (180.0f / 3.14159265358979323846f);
+
+    std::lock_guard<std::mutex> guard(gameLimitedCameraMutex);
+    if (!gameLimitedCamera.enabledLastFrame) {
+        ResetGameLimitedCameraState(rawYaw, rawPitch);
+        return;
+    }
+    if (!gameLimitedCamera.hasReference) {
+        ResetGameLimitedCameraState(rawYaw, rawPitch);
+        return;
+    }
+
+    const float yawStep = WrapCameraDegrees(rawYaw - gameLimitedCamera.previousRawYaw);
+    const float pitchStep = rawPitch - (gameLimitedCamera.referencePitch + gameLimitedCamera.currentPitch);
+
+    // A large discontinuity is treated as a camera cut / new room, not part of the same rail.
+    if (fabsf(yawStep) > 40.0f || fabsf(pitchStep) > 32.0f) {
+        ResetGameLimitedCameraState(rawYaw, rawPitch);
+        return;
+    }
+
+    gameLimitedCamera.currentYaw = std::clamp(gameLimitedCamera.currentYaw + yawStep, -120.0f, 120.0f);
+    gameLimitedCamera.currentPitch = std::clamp(rawPitch - gameLimitedCamera.referencePitch, -65.0f, 65.0f);
+    gameLimitedCamera.previousRawYaw = rawYaw;
+
+    // The usable envelope only grows from camera poses the game has actually emitted.
+    gameLimitedCamera.minYaw = std::min(gameLimitedCamera.minYaw, gameLimitedCamera.currentYaw);
+    gameLimitedCamera.maxYaw = std::max(gameLimitedCamera.maxYaw, gameLimitedCamera.currentYaw);
+    gameLimitedCamera.minPitch = std::min(gameLimitedCamera.minPitch, gameLimitedCamera.currentPitch);
+    gameLimitedCamera.maxPitch = std::max(gameLimitedCamera.maxPitch, gameLimitedCamera.currentPitch);
+}
+
+void VRGameLimitedCameraLook(float deltaX, float deltaY) {
+    if (!g_Config.bEnableGameLimitedCamera)
+        return;
+    std::lock_guard<std::mutex> guard(gameLimitedCameraMutex);
+    if (!gameLimitedCamera.hasReference)
+        return;
+
+    // No extrapolation: if the game has not demonstrated a range yet, the camera stays native.
+    const float yawRange = gameLimitedCamera.maxYaw - gameLimitedCamera.minYaw;
+    const float pitchRange = gameLimitedCamera.maxPitch - gameLimitedCamera.minPitch;
+    if (yawRange < 0.75f && pitchRange < 0.75f)
+        return;
+
+    if (!gameLimitedCamera.hasTarget) {
+        gameLimitedCamera.targetYaw = gameLimitedCamera.currentYaw;
+        gameLimitedCamera.targetPitch = gameLimitedCamera.currentPitch;
+        gameLimitedCamera.hasTarget = true;
+    }
+    const float sensitivity = std::clamp(g_Config.fGameLimitedCameraSensitivity, 0.1f, 5.0f);
+    gameLimitedCamera.targetYaw = std::clamp(gameLimitedCamera.targetYaw + deltaX * 0.20f * sensitivity, gameLimitedCamera.minYaw, gameLimitedCamera.maxYaw);
+    gameLimitedCamera.targetPitch = std::clamp(gameLimitedCamera.targetPitch + deltaY * 0.20f * sensitivity, gameLimitedCamera.minPitch, gameLimitedCamera.maxPitch);
+}
+
+void VRApplyGameLimitedCameraToView(float *viewMatrix4x3) {
+    if (!g_Config.bEnableGameLimitedCamera || !viewMatrix4x3 || IsVREnabled())
+        return;
+
+    UpdateVRViewMatrices();
+    float view4x4[16] = {
+        viewMatrix4x3[0], viewMatrix4x3[3], viewMatrix4x3[6], viewMatrix4x3[9],
+        viewMatrix4x3[1], viewMatrix4x3[4], viewMatrix4x3[7], viewMatrix4x3[10],
+        viewMatrix4x3[2], viewMatrix4x3[5], viewMatrix4x3[8], viewMatrix4x3[11],
+        0.0f, 0.0f, 0.0f, 1.0f,
+    };
+    Lin::Matrix4x4 gameView = {};
+    memcpy(gameView.m, view4x4, sizeof(view4x4));
+    Lin::Matrix4x4 cameraOffset = {};
+    memcpy(cameraOffset.m, vrMatrix[VR_VIEW_MATRIX_LEFT_EYE], sizeof(cameraOffset.m));
+    const Lin::Matrix4x4 renderView = cameraOffset * gameView;
+
+    // Convert the transposed 4x3 PSP matrix back to the GE's packed layout.
+    viewMatrix4x3[0] = renderView.m[0];
+    viewMatrix4x3[1] = renderView.m[4];
+    viewMatrix4x3[2] = renderView.m[8];
+    viewMatrix4x3[3] = renderView.m[1];
+    viewMatrix4x3[4] = renderView.m[5];
+    viewMatrix4x3[5] = renderView.m[9];
+    viewMatrix4x3[6] = renderView.m[2];
+    viewMatrix4x3[7] = renderView.m[6];
+    viewMatrix4x3[8] = renderView.m[10];
+    viewMatrix4x3[9] = renderView.m[3];
+    viewMatrix4x3[10] = renderView.m[7];
+    viewMatrix4x3[11] = renderView.m[11];
+}
+
+bool IsFlatVRScene() {''')
+
+# Observe matrix changes in the common uniform path (Vulkan) and refresh the VR view for every draw.
+replace("GPU/Common/ShaderUniforms.cpp",
+    '\t// Every draw, not only when the game changes the matrices: the result also depends on whether this\n'
+    '\t// draw is 2D and on the head pose. GL gets away with dirty flags because its uniforms are per program\n'
+    '\t// (2D and 3D draws rarely share one), while this buffer is shared by all draws.\n'
+    '\t{',
+    '\t// Every draw, not only when the game changes the matrices: the result also depends on whether this\n'
+    '\t// draw is 2D and on the head pose. GL gets away with dirty flags because its uniforms are per program\n'
+    '\t// (2D and 3D draws rarely share one), while this buffer is shared by all draws.\n'
+    '\t{\n'
+    '\t\tif (g_Config.bEnableGameLimitedCamera)\n'
+    '\t\t\tVRGameLimitedCameraObserve(gstate.viewMatrix);')
+replace("Common/VR/PPSSPPVR.cpp",
+    'void UpdateVRView(float* leftEye, float* rightEye) {',
+    'void UpdateVRView(float* leftEye, float* rightEye) {\\n'
+    '\\tif (!IsVREnabled() && (g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera))\\n'
+    '\\t\\tUpdateVRViewMatrices();')
+
+# Add the learned, game-derived yaw/pitch offset after the existing free-camera path.
+replace("Common/VR/PPSSPPVR.cpp",
+    '\\tif (flatFreeCamera) {\\n'
+    '\\t\\tXrQuaternionf yaw = XrQuaternionf_CreateFromVectorAngle({0, 1, 0}, ToRadians(g_Config.fCameraYaw));\\n'
+    '\\t\\tinvView.orientation = XrQuaternionf_Multiply(yaw, invView.orientation);\\n'
+    '\\t}\\n\\n'
+    '\\tfloat M[16];',
+    '\\tif (flatFreeCamera) {\\n'
+    '\\t\\tXrQuaternionf yaw = XrQuaternionf_CreateFromVectorAngle({0, 1, 0}, ToRadians(g_Config.fCameraYaw));\\n'
+    '\\t\\tinvView.orientation = XrQuaternionf_Multiply(yaw, invView.orientation);\\n'
+    '\\t}\\n'
+    '\\tif (!IsVREnabled() && g_Config.bEnableGameLimitedCamera) {\\n'
+    '\\t\\tfloat yawOffset = 0.0f;\\n'
+    '\\t\\tfloat pitchOffset = 0.0f;\\n'
+    '\\t\\tGetGameLimitedCameraOffset(&yawOffset, &pitchOffset);\\n'
+    '\\t\\tXrQuaternionf yaw = XrQuaternionf_CreateFromVectorAngle({0, 1, 0}, ToRadians(yawOffset));\\n'
+    '\\t\\tXrQuaternionf pitch = XrQuaternionf_CreateFromVectorAngle({1, 0, 0}, ToRadians(pitchOffset));\\n'
+    '\\t\\tinvView.orientation = XrQuaternionf_Multiply(yaw, XrQuaternionf_Multiply(pitch, invView.orientation));\\n'
+    '\\t}\\n\\n'
+    '\\tfloat M[16];')
+
+# Let the flat-display VR matrix path activate for this independent mode, without changing normal VR.
+replace("Common/VR/PPSSPPVR.cpp",
+    'g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera',
+    'g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera',
+    expected=2)
+replace("Common/VR/PPSSPPVR.cpp",
+    '!IsVREnabled() && g_Config.bEnableFreeCamera',
+    '!IsVREnabled() && (g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera)',
+    expected=1)
+replace("GPU/Vulkan/GPU_Vulkan.cpp",
+    'g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera',
+    'g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera')
+replace("GPU/Common/ShaderUniforms.cpp",
+    'g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera',
+    'g_Config.bScreenAspectEnabled || g_Config.bEnableFreeCamera || g_Config.bEnableGameLimitedCamera')
+
+# GLES has its own view-uniform path, so apply the same native-matrix-limited offset there.
+replace("GPU/GLES/ShaderManagerGLES.cpp",
+    '\\tif (dirty & DIRTY_VIEWMATRIX) {\\n'
+    '\\t\\tSetMatrix4x3(render_, &u_view, gstate.viewMatrix);\\n'
+    '\\t}',
+    '\\tif (dirty & DIRTY_VIEWMATRIX) {\\n'
+    '\\t\\tif (g_Config.bEnableGameLimitedCamera) {\\n'
+    '\\t\\t\\tfloat limitedView[12];\\n'
+    '\\t\\t\\tmemcpy(limitedView, gstate.viewMatrix, sizeof(limitedView));\\n'
+    '\\t\\t\\tVRGameLimitedCameraObserve(gstate.viewMatrix);\\n'
+    '\\t\\t\\tVRApplyGameLimitedCameraToView(limitedView);\\n'
+    '\\t\\t\\tSetMatrix4x3(render_, &u_view, limitedView);\\n'
+    '\\t\\t} else {\\n'
+    '\\t\\t\\tSetMatrix4x3(render_, &u_view, gstate.viewMatrix);\\n'
+    '\\t\\t}\\n'
+    '\\t}')
+
+# Keep the existing free-camera gesture intact and add a separate matrix-limited gesture.
+
+# Insert the game-limited camera gesture after the existing free-camera gesture class.
+game_limited_gesture = r'''class GameLimitedCameraLookGesture final : public GamepadComponent {
 public:
-    GameLimitedCameraGesture(ControlMapper *controlMapper, UI::LayoutParams *layoutParams)
-        : GamepadComponent("Game-limited camera input", layoutParams), controlMapper_(controlMapper) {
+    explicit GameLimitedCameraLookGesture(UI::LayoutParams *layoutParams)
+        : GamepadComponent("Game-limited camera look area", layoutParams) {
     }
 
     void Draw(UIContext &dc) override {
@@ -613,32 +844,28 @@ public:
 
         const int pointerMask = 1 << input.id;
         if (input.flags & TouchInputFlags::DOWN) {
-            // Native controls get first refusal. Only a pointer that began in empty screen space is captured.
+            // Native controls have already had first refusal; only empty screen space is captured.
             if (dragPointerId_ != -1 || (usedPointerMask & pointerMask)) {
                 return false;
             }
             dragPointerId_ = input.id;
-            startX_ = input.x;
-            startY_ = input.y;
-            inputMode_ = std::clamp(g_Config.iGameLimitedCameraInputMode, 0, 1);
+            lastX_ = input.x;
+            lastY_ = input.y;
             usedPointerMask |= pointerMask;
             g_activeGesturePointers.insert(input.id);
-            UpdateInput(input.x, input.y);
             GamepadTouch();
             return true;
         }
 
-        if (input.id != dragPointerId_) {
-            return false;
-        }
-
-        if (input.flags & TouchInputFlags::MOVE) {
-            UpdateInput(input.x, input.y);
+        if ((input.flags & TouchInputFlags::MOVE) && input.id == dragPointerId_) {
+            VRGameLimitedCameraLook(input.x - lastX_, lastY_ - input.y);
+            lastX_ = input.x;
+            lastY_ = input.y;
             GamepadTouch();
             return true;
         }
 
-        if (input.flags & TouchInputFlags::UP) {
+        if ((input.flags & TouchInputFlags::UP) && input.id == dragPointerId_) {
             ReleasePointer();
             GamepadTouch();
             return true;
@@ -647,124 +874,64 @@ public:
     }
 
 private:
-    void SetDpadButton(uint32_t button, bool pressed) {
-        const bool wasPressed = (activeButtons_ & button) != 0;
-        if (wasPressed == pressed) {
-            return;
-        }
-        if (controlMapper_) {
-            controlMapper_->PSPKey(DEVICE_ID_TOUCH, (int)button, pressed ? KeyInputFlags::DOWN : KeyInputFlags::UP);
-        }
-        if (pressed) {
-            activeButtons_ |= button;
-        } else {
-            activeButtons_ &= ~button;
-        }
-    }
-
-    void SetDpad(uint32_t buttons) {
-        SetDpadButton(CTRL_UP, (buttons & CTRL_UP) != 0);
-        SetDpadButton(CTRL_DOWN, (buttons & CTRL_DOWN) != 0);
-        SetDpadButton(CTRL_LEFT, (buttons & CTRL_LEFT) != 0);
-        SetDpadButton(CTRL_RIGHT, (buttons & CTRL_RIGHT) != 0);
-    }
-
-    void UpdateInput(float x, float y) {
-        const float sensitivity = std::clamp(g_Config.fGameLimitedCameraSensitivity, 0.1f, 5.0f);
-        const float radiusX = std::max(bounds_.w * 0.22f, 1.0f);
-        const float radiusY = std::max(bounds_.h * 0.22f, 1.0f);
-        const float dx = std::clamp((x - startX_) / radiusX, -1.0f, 1.0f);
-        const float dy = std::clamp((startY_ - y) / radiusY, -1.0f, 1.0f);
-
-        if (inputMode_ == 1) {
-            // Same PSP right-stick input path used by PPSSPP's native right touch stick.
-            __CtrlSetAnalogXY(CTRL_STICK_RIGHT,
-                std::clamp(dx * sensitivity, -1.0f, 1.0f),
-                std::clamp(dy * sensitivity, -1.0f, 1.0f));
-            return;
-        }
-
-        // D-pad is the default: it works with PSP-era games that have no right analog stick.
-        const float threshold = std::clamp(0.28f / sensitivity, 0.06f, 0.80f);
-        uint32_t buttons = 0;
-        if (dx <= -threshold) buttons |= CTRL_LEFT;
-        if (dx >= threshold) buttons |= CTRL_RIGHT;
-        if (dy >= threshold) buttons |= CTRL_UP;
-        if (dy <= -threshold) buttons |= CTRL_DOWN;
-        SetDpad(buttons);
-    }
-
     void ReleasePointer() {
-        if (inputMode_ == 1) {
-            __CtrlSetAnalogXY(CTRL_STICK_RIGHT, 0.0f, 0.0f);
-        } else {
-            SetDpad(0);
-        }
         if (dragPointerId_ >= 0 && dragPointerId_ < TOUCH_MAX_POINTERS) {
             usedPointerMask &= ~(1 << dragPointerId_);
             g_activeGesturePointers.erase(dragPointerId_);
         }
         dragPointerId_ = -1;
-        activeButtons_ = 0;
     }
 
-    ControlMapper *controlMapper_ = nullptr;
     int dragPointerId_ = -1;
-    int inputMode_ = 0;
-    float startX_ = 0.0f;
-    float startY_ = 0.0f;
-    uint32_t activeButtons_ = 0;
+    float lastX_ = 0.0f;
+    float lastY_ = 0.0f;
 };
 
 '''
 replace("UI/GamepadEmu.cpp",
-    '    float lastY_ = 0.0f;\n};\n\nUI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {',
-    '    float lastY_ = 0.0f;\n};\n\n' + game_limited_class + 'UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {')
+    '    float lastY_ = 0.0f;\\n};\\n\\nUI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {',
+    '    float lastY_ = 0.0f;\\n};\\n\\n' + game_limited_gesture + 'UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {')
 
-# Include the new drag handler even when the on-screen PSP controls are hidden.
+# Add the gesture when touch controls are hidden too.
 replace("UI/GamepadEmu.cpp",
-    '\t\tif (g_Config.bEnableFreeCamera) {\n'
-    '\t\t\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
-    '\t\t}\n'
-    '\t\treturn;',
-    '\t\tif (g_Config.bEnableFreeCamera) {\n'
-    '\t\t\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
-    '\t\t}\n'
-    '\t\tif (g_Config.bEnableGameLimitedCamera) {\n'
-    '\t\t\tAdd(new GameLimitedCameraGesture(controlMapper, new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
-    '\t\t}\n'
-    '\t\treturn;')
+    '\\tif (!g_Config.bShowTouchControls) {\\n'
+    '\\t\\tif (g_Config.bEnableFreeCamera) {\\n'
+    '\\t\\t\\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
+    '\\t\\t}\\n'
+    '\\t\\treturn;\\n'
+    '\\t}',
+    '\\tif (!g_Config.bShowTouchControls) {\\n'
+    '\\t\\tif (g_Config.bEnableFreeCamera) {\\n'
+    '\\t\\t\\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
+    '\\t\\t}\\n'
+    '\\t\\tif (g_Config.bEnableGameLimitedCamera) {\\n'
+    '\\t\\t\\tAdd(new GameLimitedCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
+    '\\t\\t}\\n'
+    '\\t\\treturn;\\n'
+    '\\t}')
 
-# Keep the legacy free-camera layout untouched; hide the right stick only while using the new right-stick drag mode.
 replace("UI/GamepadEmu.cpp",
-    '\tif (config.touchRightAnalogStick.show && !g_Config.bEnableFreeCamera) {',
-    '\tif (config.touchRightAnalogStick.show && !g_Config.bEnableFreeCamera && !(g_Config.bEnableGameLimitedCamera && g_Config.iGameLimitedCameraInputMode == 1)) {')
+    '\\tif (g_Config.bEnableFreeCamera) {\\n'
+    '\\t\\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
+    '\\t}\\n\\n'
+    '\\t// Add the two gesture zones.',
+    '\\tif (g_Config.bEnableFreeCamera) {\\n'
+    '\\t\\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
+    '\\t}\\n'
+    '\\tif (g_Config.bEnableGameLimitedCamera) {\\n'
+    '\\t\\tAdd(new GameLimitedCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\\n'
+    '\\t}\\n\\n'
+    '\\t// Add the two gesture zones.')
 
-# Add the new gesture alongside, not in place of, the original free-camera gesture.
-replace("UI/GamepadEmu.cpp",
-    '\tif (g_Config.bEnableFreeCamera) {\n'
-    '\t\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
-    '\t}\n\n'
-    '\t// Add the two gesture zones.',
-    '\tif (g_Config.bEnableFreeCamera) {\n'
-    '\t\tAdd(new FreeCameraLookGesture(new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
-    '\t}\n'
-    '\tif (g_Config.bEnableGameLimitedCamera) {\n'
-    '\t\tAdd(new GameLimitedCameraGesture(controlMapper, new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));\n'
-    '\t}\n\n'
-    '\t// Add the two gesture zones.')
 
-# Localize all new menu labels and input choices in every language shipped with PPSSPP.
+# Localize the experimental camera section and its controls in every shipped language.
 import re
-GAME_LIMITED_CAMERA_TRANSLATIONS = {"ar_AE":["أدوات الكاميرا","كاميرا ضمن حدود اللعبة","تفعيل الكاميرا ضمن حدود اللعبة","إدخال كاميرا اللعبة","حساسية كاميرا اللعبة","لوحة الاتجاهات (D-pad)","العصا التناظرية اليمنى"],"az_AZ":["Kamera alətləri","Oyun kamerasının məhdudiyyətləri","Oyun kamerasının məhdudiyyətlərini aktiv et","Oyun kamerasının idarəetməsi","Oyun kamerasının həssaslığı","İstiqamət düymələri (D-pad)","Sağ analoq çubuq"],"be_BY":["Інструменты камеры","Камера з абмежаваннямі гульні","Уключыць камеру з абмежаваннямі гульні","Кіраванне камерай гульні","Адчувальнасць камеры гульні","Крыжавіна (D-pad)","Правы аналагавы стык"],"bg_BG":["Инструменти за камерата","Камера с ограниченията на играта","Активиране на камерата с ограниченията на играта","Управление на камерата в играта","Чувствителност на камерата в играта","Посочни бутони (D-pad)","Десен аналогов стик"],"ca_ES":["Eines de càmera","Càmera amb límits del joc","Activa la càmera amb límits del joc","Control de la càmera del joc","Sensibilitat de la càmera del joc","Creueta (D-pad)","Palanca analògica dreta"],"cz_CZ":["Nástroje kamery","Kamera s limity hry","Povolit kameru s limity hry","Ovládání herní kamery","Citlivost herní kamery","Směrový ovladač (D-pad)","Pravá analogová páčka"],"da_DK":["Kameraværktøjer","Kamera med spillets begrænsninger","Aktivér kamera med spillets begrænsninger","Spillets kamerastyring","Spillets kamerafølsomhed","Retningsknapper (D-pad)","Højre analogpind"],"de_DE":["Kamerawerkzeuge","Kamera mit Spielbegrenzungen","Kamera mit Spielbegrenzungen aktivieren","Steuerung der Spielkamera","Empfindlichkeit der Spielkamera","Steuerkreuz (D-Pad)","Rechter Analogstick"],"dr_ID":["Alat Kamera","Kamera dengan batas permainan","Aktifkan kamera dengan batas permainan","Kontrol kamera permainan","Sensitivitas kamera permainan","Tombol arah (D-pad)","Tongkat analog kanan"],"en_US":["Camera Tools","Game-limited camera","Enable game-limited camera","Game camera input","Game camera sensitivity","Directional pad (D-pad)","Right analog stick"],"es_ES":["Herramientas de cámara","Cámara con límites del juego","Activar cámara con límites del juego","Control de cámara del juego","Sensibilidad de cámara del juego","Cruceta (D-pad)","Stick analógico derecho"],"es_LA":["Herramientas de cámara","Cámara con límites del juego","Activar cámara con límites del juego","Control de cámara del juego","Sensibilidad de cámara del juego","Cruceta (D-pad)","Stick analógico derecho"],"fa_IR":["ابزارهای دوربین","دوربین با محدودیت‌های بازی","فعال‌کردن دوربین با محدودیت‌های بازی","ورودی دوربین بازی","حساسیت دوربین بازی","جهت‌نما (D-pad)","دستهٔ آنالوگ راست"],"fi_FI":["Kameratyökalut","Pelin rajoituksia noudattava kamera","Ota pelin rajoituksia noudattava kamera käyttöön","Pelikameran ohjaus","Pelikameran herkkyys","Suuntanäppäimet (D-pad)","Oikea analogitikku"],"fr_FR":["Outils de caméra","Caméra limitée par le jeu","Activer la caméra limitée par le jeu","Commande de la caméra du jeu","Sensibilité de la caméra du jeu","Croix directionnelle (D-pad)","Stick analogique droit"],"gl_ES":["Ferramentas da cámara","Cámara cos límites do xogo","Activar cámara cos límites do xogo","Control da cámara do xogo","Sensibilidade da cámara do xogo","Cruceta (D-pad)","Panca analóxica dereita"],"gr_EL":["Εργαλεία κάμερας","Κάμερα με όρια παιχνιδιού","Ενεργοποίηση κάμερας με όρια παιχνιδιού","Έλεγχος κάμερας παιχνιδιού","Ευαισθησία κάμερας παιχνιδιού","Κατευθυντήρια πλήκτρα (D-pad)","Δεξιός αναλογικός μοχλός"],"he_IL":["כלי מצלמה","מצלמה עם מגבלות המשחק","הפעלת מצלמה עם מגבלות המשחק","קלט מצלמת המשחק","רגישות מצלמת המשחק","משטח כיוונים (D-pad)","מקל אנלוגי ימני"],"hr_HR":["Alati za kameru","Kamera s ograničenjima igre","Omogući kameru s ograničenjima igre","Upravljanje kamerom igre","Osjetljivost kamere igre","Usmjerivač (D-pad)","Desna analogna palica"],"hu_HU":["Kameraeszközök","A játék korlátait követő kamera","A játék korlátait követő kamera engedélyezése","Játékkamera vezérlése","Játékkamera érzékenysége","Iránygombok (D-pad)","Jobb analóg kar"],"id_ID":["Alat Kamera","Kamera dengan batas permainan","Aktifkan kamera dengan batas permainan","Kontrol kamera permainan","Sensitivitas kamera permainan","Tombol arah (D-pad)","Stik analog kanan"],"it_IT":["Strumenti fotocamera","Telecamera con limiti del gioco","Attiva la telecamera con limiti del gioco","Controllo della telecamera di gioco","Sensibilità della telecamera di gioco","Croce direzionale (D-pad)","Levetta analogica destra"],"ja_JP":["カメラツール","ゲームの制限に従うカメラ","ゲームの制限に従うカメラを有効にする","ゲーム内カメラの入力","ゲーム内カメラの感度","方向キー（D-pad）","右アナログスティック"],"jv_ID":["Piranti Kamera","Kamera manut watesan game","Aktifake kamera manut watesan game","Kontrol kamera game","Sensitivitas kamera game","Tombol arah (D-pad)","Stik analog tengen"],"km_KH":["ឧបករណ៍កាមេរ៉ា","កាមេរ៉ាដែលគោរពដែនកំណត់ហ្គេម","បើកកាមេរ៉ាដែលគោរពដែនកំណត់ហ្គេម","ការបញ្ជាកាមេរ៉ាហ្គេម","ភាពរសើបរបស់កាមេរ៉ាហ្គេម","បន្ទះទិសដៅ (D-pad)","ដងអាណាឡូកខាងស្តាំ"],"ko_KR":["카메라 도구","게임 제한을 따르는 카메라","게임 제한을 따르는 카메라 활성화","게임 카메라 입력","게임 카메라 감도","방향 패드(D-pad)","오른쪽 아날로그 스틱"],"ku_SO":["Amûrên Kamerayê","Kamera bi sînorên lîstikê","Kameraya bi sînorên lîstikê çalak bike","Kontrola kameraya lîstikê","Hestiyariya kameraya lîstikê","Panela alî (D-pad)","Çoka analog a rastê"],"lo_LA":["ເຄື່ອງມືກ້ອງ","ກ້ອງທີ່ຈຳກັດຕາມເກມ","ເປີດໃຊ້ກ້ອງທີ່ຈຳກັດຕາມເກມ","ການຄວບຄຸມກ້ອງໃນເກມ","ຄວາມໄວຂອງກ້ອງໃນເກມ","ປຸ່ມທິດທາງ (D-pad)","ຈອຍສະຕິກອະນາລັອກຂວາ"],"lt-LT":["Kameros įrankiai","Žaidimo ribų paisanti kamera","Įjungti žaidimo ribų paisančią kamerą","Žaidimo kameros valdymas","Žaidimo kameros jautrumas","Krypčių mygtukai (D-pad)","Dešinė analoginė svirtelė"],"ms_MY":["Alat Kamera","Kamera mengikut had permainan","Dayakan kamera mengikut had permainan","Kawalan kamera permainan","Kepekaan kamera permainan","Pad arah (D-pad)","Kayu analog kanan"],"nl_NL":["Camerahulpmiddelen","Camera met spelbeperkingen","Camera met spelbeperkingen inschakelen","Camerabediening van de game","Gevoeligheid van de gamecamera","Richtingstoetsen (D-pad)","Rechter analoge stick"],"nn_NO":["Kameraverktøy","Kamera med spelgrenser","Slå på kamera med spelgrenser","Kamerastyring i spelet","Kamerakjensle i spelet","Retningsknappar (D-pad)","Høgre analogstikke"],"no_NO":["Kameraverktøy","Kamera med spillgrenser","Aktiver kamera med spillgrenser","Spillets kamerakontroll","Spillets kamerafølsomhet","Retningsknapper (D-pad)","Høyre analogspak"],"pl_PL":["Narzędzia kamery","Kamera z ograniczeniami gry","Włącz kamerę z ograniczeniami gry","Sterowanie kamerą w grze","Czułość kamery w grze","Krzyżak kierunkowy (D-pad)","Prawy drążek analogowy"],"pt_BR":["Ferramentas de câmera","Câmera com limites do jogo","Ativar câmera com limites do jogo","Controle da câmera do jogo","Sensibilidade da câmera do jogo","Direcional (D-pad)","Analógico direito"],"pt_PT":["Ferramentas da câmara","Câmara com limites do jogo","Ativar câmara com limites do jogo","Controlo da câmara do jogo","Sensibilidade da câmara do jogo","Botões direcionais (D-pad)","Analógico direito"],"ro_RO":["Instrumente pentru cameră","Cameră cu limitele jocului","Activează camera cu limitele jocului","Controlul camerei din joc","Sensibilitatea camerei din joc","Butoane direcționale (D-pad)","Stick analogic drept"],"ru_RU":["Инструменты камеры","Камера с ограничениями игры","Включить камеру с ограничениями игры","Управление игровой камерой","Чувствительность игровой камеры","Крестовина (D-pad)","Правый аналоговый стик"],"sv_SE":["Kameraverktyg","Kamera med spelets begränsningar","Aktivera kamera med spelets begränsningar","Spelets kamerakontroll","Spelets kamerakänslighet","Riktningsknappar (D-pad)","Höger analogspak"],"tg_PH":["Асбобҳои камера","Камера бо маҳдудиятҳои бозӣ","Фаъол кардани камера бо маҳдудиятҳои бозӣ","Идоракунии камераи бозӣ","Ҳассосияти камераи бозӣ","Тугмаҳои самтӣ (D-pad)","Фишанги аналогии рост"],"th_TH":["เครื่องมือกล้อง","กล้องที่จำกัดตามเกม","เปิดใช้กล้องที่จำกัดตามเกม","การควบคุมกล้องในเกม","ความไวของกล้องในเกม","ปุ่มทิศทาง (D-pad)","ก้านอนาล็อกขวา"],"tr_TR":["Kamera Araçları","Oyun sınırlarına bağlı kamera","Oyun sınırlarına bağlı kamerayı etkinleştir","Oyun kamerası girişi","Oyun kamerası hassasiyeti","Yön tuşları (D-pad)","Sağ analog çubuk"],"uk_UA":["Інструменти камери","Камера з обмеженнями гри","Увімкнути камеру з обмеженнями гри","Керування камерою гри","Чутливість камери гри","Хрестовина (D-pad)","Правий аналоговий стік"],"vi_VN":["Công cụ máy quay","Camera theo giới hạn của trò chơi","Bật camera theo giới hạn của trò chơi","Điều khiển camera trong trò chơi","Độ nhạy camera trong trò chơi","Phím điều hướng (D-pad)","Cần analog bên phải"],"zh_CN":["摄像机工具","遵循游戏限制的摄像机","启用遵循游戏限制的摄像机","游戏摄像机输入","游戏摄像机灵敏度","方向键（D-pad）","右摇杆"],"zh_TW":["攝影機工具","遵循遊戲限制的攝影機","啟用遵循遊戲限制的攝影機","遊戲攝影機輸入","遊戲攝影機靈敏度","方向鍵（D-pad）","右類比搖桿"]}
+GAME_LIMITED_CAMERA_TRANSLATIONS = {"ar_AE":["أدوات الكاميرا","كاميرا ضمن حدود اللعبة","تفعيل الكاميرا ضمن حدود اللعبة","حساسية كاميرا اللعبة"],"az_AZ":["Kamera alətləri","Oyun kamerasının məhdudiyyətləri","Oyun kamerasının məhdudiyyətlərini aktiv et","Oyun kamerasının həssaslığı"],"be_BY":["Інструменты камеры","Камера з абмежаваннямі гульні","Уключыць камеру з абмежаваннямі гульні","Адчувальнасць камеры гульні"],"bg_BG":["Инструменти за камерата","Камера с ограниченията на играта","Активиране на камерата с ограниченията на играта","Чувствителност на камерата в играта"],"ca_ES":["Eines de càmera","Càmera amb límits del joc","Activa la càmera amb límits del joc","Sensibilitat de la càmera del joc"],"cz_CZ":["Nástroje kamery","Kamera s limity hry","Povolit kameru s limity hry","Citlivost herní kamery"],"da_DK":["Kameraværktøjer","Kamera med spillets begrænsninger","Aktivér kamera med spillets begrænsninger","Spillets kamerafølsomhed"],"de_DE":["Kamerawerkzeuge","Kamera mit Spielbegrenzungen","Kamera mit Spielbegrenzungen aktivieren","Empfindlichkeit der Spielkamera"],"dr_ID":["Alat Kamera","Kamera dengan batas permainan","Aktifkan kamera dengan batas permainan","Sensitivitas kamera permainan"],"en_US":["Camera Tools","Game-limited camera","Enable game-limited camera","Game camera sensitivity"],"es_ES":["Herramientas de cámara","Cámara con límites del juego","Activar cámara con límites del juego","Sensibilidad de cámara del juego"],"es_LA":["Herramientas de cámara","Cámara con límites del juego","Activar cámara con límites del juego","Sensibilidad de cámara del juego"],"fa_IR":["ابزارهای دوربین","دوربین با محدودیت‌های بازی","فعال‌کردن دوربین با محدودیت‌های بازی","حساسیت دوربین بازی"],"fi_FI":["Kameratyökalut","Pelin rajoituksia noudattava kamera","Ota pelin rajoituksia noudattava kamera käyttöön","Pelikameran herkkyys"],"fr_FR":["Outils de caméra","Caméra limitée par le jeu","Activer la caméra limitée par le jeu","Sensibilité de la caméra du jeu"],"gl_ES":["Ferramentas da cámara","Cámara cos límites do xogo","Activar cámara cos límites do xogo","Sensibilidade da cámara do xogo"],"gr_EL":["Εργαλεία κάμερας","Κάμερα με όρια παιχνιδιού","Ενεργοποίηση κάμερας με όρια παιχνιδιού","Ευαισθησία κάμερας παιχνιδιού"],"he_IL":["כלי מצלמה","מצלמה עם מגבלות המשחק","הפעלת מצלמה עם מגבלות המשחק","רגישות מצלמת המשחק"],"hr_HR":["Alati za kameru","Kamera s ograničenjima igre","Omogući kameru s ograničenjima igre","Osjetljivost kamere igre"],"hu_HU":["Kameraeszközök","A játék korlátait követő kamera","A játék korlátait követő kamera engedélyezése","Játékkamera érzékenysége"],"id_ID":["Alat Kamera","Kamera dengan batas permainan","Aktifkan kamera dengan batas permainan","Sensitivitas kamera permainan"],"it_IT":["Strumenti fotocamera","Telecamera con limiti del gioco","Attiva la telecamera con limiti del gioco","Sensibilità della telecamera di gioco"],"ja_JP":["カメラツール","ゲームの制限に従うカメラ","ゲームの制限に従うカメラを有効にする","ゲーム内カメラの感度"],"jv_ID":["Piranti Kamera","Kamera manut watesan game","Aktifake kamera manut watesan game","Sensitivitas kamera game"],"km_KH":["ឧបករណ៍កាមេរ៉ា","កាមេរ៉ាដែលគោរពដែនកំណត់ហ្គេម","បើកកាមេរ៉ាដែលគោរពដែនកំណត់ហ្គេម","ភាពរសើបរបស់កាមេរ៉ាហ្គេម"],"ko_KR":["카메라 도구","게임 제한을 따르는 카메라","게임 제한을 따르는 카메라 활성화","게임 카메라 감도"],"ku_SO":["Amûrên Kamerayê","Kamera bi sînorên lîstikê","Kameraya bi sînorên lîstikê çalak bike","Hestiyariya kameraya lîstikê"],"lo_LA":["ເຄື່ອງມືກ້ອງ","ກ້ອງທີ່ຈຳກັດຕາມເກມ","ເປີດໃຊ້ກ້ອງທີ່ຈຳກັດຕາມເກມ","ຄວາມໄວຂອງກ້ອງໃນເກມ"],"lt-LT":["Kameros įrankiai","Žaidimo ribų paisanti kamera","Įjungti žaidimo ribų paisančią kamerą","Žaidimo kameros jautrumas"],"ms_MY":["Alat Kamera","Kamera mengikut had permainan","Dayakan kamera mengikut had permainan","Kepekaan kamera permainan"],"nl_NL":["Camerahulpmiddelen","Camera met spelbeperkingen","Camera met spelbeperkingen inschakelen","Gevoeligheid van de gamecamera"],"nn_NO":["Kameraverktøy","Kamera med spelgrenser","Slå på kamera med spelgrenser","Kamerakjensle i spelet"],"no_NO":["Kameraverktøy","Kamera med spillgrenser","Aktiver kamera med spillgrenser","Spillets kamerafølsomhet"],"pl_PL":["Narzędzia kamery","Kamera z ograniczeniami gry","Włącz kamerę z ograniczeniami gry","Czułość kamery w grze"],"pt_BR":["Ferramentas de câmera","Câmera com limites do jogo","Ativar câmera com limites do jogo","Sensibilidade da câmera do jogo"],"pt_PT":["Ferramentas da câmara","Câmara com limites do jogo","Ativar câmara com limites do jogo","Sensibilidade da câmara do jogo"],"ro_RO":["Instrumente pentru cameră","Cameră cu limitele jocului","Activează camera cu limitele jocului","Sensibilitatea camerei din joc"],"ru_RU":["Инструменты камеры","Камера с ограничениями игры","Включить камеру с ограничениями игры","Чувствительность игровой камеры"],"sv_SE":["Kameraverktyg","Kamera med spelets begränsningar","Aktivera kamera med spelets begränsningar","Spelets kamerakänslighet"],"tg_PH":["Асбобҳои камера","Камера бо маҳдудиятҳои бозӣ","Фаъол кардани камера бо маҳдудиятҳои бозӣ","Ҳассосияти камераи бозӣ"],"th_TH":["เครื่องมือกล้อง","กล้องที่จำกัดตามเกม","เปิดใช้กล้องที่จำกัดตามเกม","ความไวของกล้องในเกม"],"tr_TR":["Kamera Araçları","Oyun sınırlarına bağlı kamera","Oyun sınırlarına bağlı kamerayı etkinleştir","Oyun kamerası hassasiyeti"],"uk_UA":["Інструменти камери","Камера з обмеженнями гри","Увімкнути камеру з обмеженнями гри","Чутливість камери гри"],"vi_VN":["Công cụ máy quay","Camera theo giới hạn của trò chơi","Bật camera theo giới hạn của trò chơi","Độ nhạy camera trong trò chơi"],"zh_CN":["摄像机工具","遵循游戏限制的摄像机","启用遵循游戏限制的摄像机","游戏摄像机灵敏度"],"zh_TW":["攝影機工具","遵循遊戲限制的攝影機","啟用遵循遊戲限制的攝影機","遊戲攝影機靈敏度"]}
 GAME_LIMITED_CAMERA_KEYS = [
     "Camera Tools",
     "Game-limited camera",
     "Enable game-limited camera",
-    "Game camera input",
     "Game camera sensitivity",
-    "Directional pad (D-pad)",
-    "Right analog stick",
 ]
 
 def add_game_limited_camera_translations():
@@ -779,26 +946,26 @@ def add_game_limited_camera_translations():
         raise SystemExit(f"Translation coverage mismatch. Missing={missing}; unavailable={stale}")
 
     for path in language_files:
-        code = path.stem
-        values = GAME_LIMITED_CAMERA_TRANSLATIONS[code]
+        values = GAME_LIMITED_CAMERA_TRANSLATIONS[path.stem]
         if len(values) != len(GAME_LIMITED_CAMERA_KEYS):
             raise SystemExit(f"{path}: expected {len(GAME_LIMITED_CAMERA_KEYS)} translated strings.")
         data = path.read_text(encoding="utf-8")
-        match = re.search(r"(?m)^\[Developer\][ \t]*\r?\n", data)
+        match = re.search(r"(?m)^\\[Developer\\][ \\t]*\\r?\\n", data)
         if not match:
             raise SystemExit(f"{path}: [Developer] translation section not found.")
-        next_section = re.search(r"(?m)^\[", data[match.end():])
+        next_section = re.search(r"(?m)^\\[", data[match.end():])
         section_end = match.end() + next_section.start() if next_section else len(data)
         section = data[match.end():section_end]
         additions = []
         for key, value in zip(GAME_LIMITED_CAMERA_KEYS, values):
-            if not re.search(rf"(?m)^{re.escape(key)}[ \t]*=", section):
+            if not re.search(rf"(?m)^{re.escape(key)}[ \\t]*=", section):
                 additions.append(f"{key} = {value}")
         if additions:
-            section = section.rstrip("\r\n") + "\n" + "\n".join(additions) + "\n\n"
+            section = section.rstrip("\\r\\n") + "\\n" + "\\n".join(additions) + "\\n\\n"
             data = data[:match.end()] + section + data[section_end:]
             path.write_text(data, encoding="utf-8")
     print(f"Added game-limited camera translations to {len(language_files)} language files.")
 
 add_game_limited_camera_translations()
-print("Applied experimental Game-Limited Camera input mode.")
+print("Applied matrix-observed Game-Limited Camera experiment.")
+
