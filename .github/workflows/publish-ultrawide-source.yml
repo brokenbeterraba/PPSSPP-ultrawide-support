@@ -1,23 +1,24 @@
 name: Publish patched PPSSPP source branch
 
 on:
-  workflow_run:
-    workflows: ["Build PPSSPP Display Aspect Ratio + Camera Tools"]
-    types: [completed]
+  push:
     branches: [main]
+    paths:
+      - "ultrawide_camera_port.py"
+      - ".github/workflows/publish-ultrawide-source.yml"
 
 permissions:
   contents: write
 
 jobs:
   publish:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the port script from the successful build
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
           path: port
 
       - name: Checkout the same official PPSSPP source revision
