@@ -21,7 +21,7 @@ jobs:
       - name: Checkout camera probe patch
         uses: actions/checkout@v7
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           path: port
 
       - name: Checkout pinned PPSSPP v2.0 source
@@ -76,15 +76,15 @@ jobs:
           mapfile -d '' APKS < <(
             find android/build/outputs/apk -type f -name '*.apk' ! -path '*androidTest*' -print0 | sort -z
           )
-          if [ "\${#APKS[@]}" -eq 0 ]; then
+          if [ "${#APKS[@]}" -eq 0 ]; then
             echo "::error::Legacy APK was not generated."
             find android/build -type f -name '*.apk' -print || true
             exit 1
           fi
-          cp "\${APKS[0]}" artifact/PPSSPP-Native-Camera-Probe-Android-Legacy.apk
+          cp "${APKS[0]}" artifact/PPSSPP-Native-Camera-Probe-Android-Legacy.apk
           {
-            echo "Repository: \${GITHUB_REPOSITORY}"
-            echo "Commit: \${GITHUB_SHA}"
+            echo "Repository: ${GITHUB_REPOSITORY}"
+            echo "Commit: ${GITHUB_SHA}"
             echo "Base: PPSSPP v2.0 / 30ac244e064748164c2ea4a135a597761aa1ab63"
             echo "Variant: LegacyOptimized"
             echo "Purpose: diagnostic camera call-site tracing; not a completed native-camera adapter"
