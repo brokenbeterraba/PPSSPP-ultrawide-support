@@ -25,6 +25,7 @@
 #include "Common/Serialize/Serializer.h"
 #include "Common/Serialize/SerializeFuncs.h"
 #include "Common/Math/math_util.h"
+#include "Core/Config.h"
 #include "Core/CoreTiming.h"
 #include "Core/HLE/HLE.h"
 #include "Core/HLE/ErrorCodes.h"
@@ -605,7 +606,7 @@ int sceCtrlReadBufferPositive(u32 ctrlDataPtr, u32 nBufs)
 		auto sample = PSPPointer<CtrlData>::Create(ctrlDataPtr);
 		if (sample.IsValid()) {
 			INFO_LOG(Log::sceCtrl, "CAMTRACE_INPUT time_us=%llu pc=%08x ra=%08x samples=%d buttons=%08x analog0=%u,%u frame=%u",
-				(unsigned long long)CoreTiming::GetGlobalTimeUs(), currentMIPS->pc, currentMIPS->r[RA], done,
+				(unsigned long long)CoreTiming::GetGlobalTimeUs(), currentMIPS->pc, currentMIPS->r[31], done,
 				(u32)sample->buttons, sample->analog[0][0], sample->analog[0][1], (u32)sample->frame);
 		}
 	}
