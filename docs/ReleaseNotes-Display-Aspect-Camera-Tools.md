@@ -3,7 +3,8 @@
 ## What changed
 
 - Added **Screen aspect ratio** to Graphics settings.
-- **Automatic** mode follows the current display aspect and orientation, including phones and PC displays.
+- **Automatic** mode follows the current display aspect and orientation, including phones, tablets, foldables, and PC displays.
+- Portrait/landscape changes explicitly invalidate the OpenGL/GLES projection cache, including orientation changes where the measured aspect ratio remains the same.
 - **Custom** mode lets the player choose a target aspect ratio.
 - Adjusts the 3D projection together with the final presentation area, revealing more of the scene rather than simply stretching the image.
 - Added **Developer Tools → Camera Tools** with free-camera enable and sensitivity controls.
@@ -14,15 +15,16 @@
 
 ## Build targets
 
-This repository's CI workflow builds:
-- Android NormalOptimized APK.
+This repository's CI workflow builds from official PPSSPP v2.0:
+- Android NormalOptimized APK (ARM64).
+- Android LegacyOptimized APK (legacy ARM build).
 - Windows x64 Release package.
 
 The exact binaries and SHA-256 checksums are published as GitHub Actions artifacts for the corresponding successful workflow run.
 
 ## Base and validation
 
-The port is applied to upstream PPSSPP commit `9df234450ea58f1505a5b73f4efa79b4202ebd04`.
+The port is applied to upstream PPSSPP commit `30ac244e064748164c2ea4a135a597761aa1ab63`.
 
 A successful compile/package validates build integrity, not gameplay behavior on physical devices. Vulkan and OpenGL/GLES, portrait/landscape, custom touch layouts, and representative games still require runtime testing.
 
