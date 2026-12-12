@@ -103,4 +103,5 @@ replace(
     "\t\treturn 1;",
 )
 
+# Keep probe instrumentation fully opt-in; the game input buffer is never modified.
 print("Native camera probe patch applied.")
