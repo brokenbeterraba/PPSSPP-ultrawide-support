@@ -1,5 +1,7 @@
 # PPSSPP — Screen Aspect Ratio Support
 
+**Upstream base: PPSSPP v2.0** (`30ac244e064748164c2ea4a135a597761aa1ab63`). The fork keeps its display-aspect and camera changes on top of this official release.
+
 A focused PPSSPP implementation for different display shapes: Android phones and tablets, 4:3 handhelds, ultrawide screens, and Windows handheld PCs.
 
 The goal is simple: use the available display area without stretching the image, adding unnecessary black bars, or zooming in and cropping game content. The implementation adjusts the 3D viewing projection and the final presentation rectangle together, so a wider or taller screen can reveal more of the scene.
@@ -13,7 +15,7 @@ PPSSPP games were designed for the PSP's 480×272 display (16:9). Modern devices
 - 4:3 Android handhelds and tablets;
 - 16:10 and other Windows handheld displays;
 - ultrawide monitors and phones;
-- portrait and landscape Android devices.
+- portrait and landscape Android devices, including devices whose usable window changes shape when unfolded or rotated.
 
 There are three common ways to handle a mismatch, and each has a drawback:
 
@@ -92,7 +94,7 @@ The patch itself is maintained in [`ultrawide_camera_port.py`](ultrawide_camera_
 
 The automated workflow currently uses this upstream base revision:
 
-`9df234450ea58f1505a5b73f4efa79b4202ebd04`
+`30ac244e064748164c2ea4a135a597761aa1ab63`
 
 To reproduce the port manually:
 
@@ -116,7 +118,7 @@ The following still need systematic runtime validation:
 
 - Vulkan and OpenGL/GLES;
 - 4:3, 16:10, 16:9, and ultrawide displays;
-- portrait/landscape changes and display resizing;
+- portrait/landscape changes, rotation changes, and display/window resizing (including foldable-device window changes);
 - games with unusual camera projections, 2D scenes, FMVs, and HUD layouts;
 - touch controls with default and user-customized layouts;
 - Android devices with different GPU drivers and Windows handheld PCs.
@@ -223,7 +225,7 @@ O patch é mantido em [`ultrawide_camera_port.py`](ultrawide_camera_port.py). O 
 
 O workflow automatizado usa atualmente esta revisão upstream:
 
-`9df234450ea58f1505a5b73f4efa79b4202ebd04`
+`30ac244e064748164c2ea4a135a597761aa1ab63`
 
 Para reproduzir manualmente:
 
