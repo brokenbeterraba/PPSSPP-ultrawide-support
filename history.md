@@ -3,6 +3,14 @@ Readme history
 
 This is history moved out from README.md, which was getting a bit long.
 
+Fork implementation update — December 11, 2026
+-------------------------------------------------
+
+- Updated the pinned upstream base from PPSSPP 1.20.4 to the official v2.0 release.
+- Added an explicit OpenGL/GLES invalidation check for physical device orientation as well as output aspect, to handle portrait/landscape and foldable-window transitions.
+- CI now builds Android NormalOptimized, Android LegacyOptimized, and Windows x64 before publishing a preview release.
+- The portrait/rotation path still requires runtime validation on physical devices; build success alone does not prove visual correctness.
+
 Fork implementation update — December 10, 2026
 ------------------------------------------------
 
