@@ -39,6 +39,23 @@
 #include "GPU/Debugger/Record.h"
 #include "GPU/Debugger/Stepping.h"
 
+// Development-only camera telemetry.  These are PSP GE matrices, not a
+// universal game camera object; recording changes lets us correlate them with
+// game input and MIPS execution traces.
+static void LogCameraTraceMatrix(const char *name, const float *m, int count, u32 pc) {
+	if (!g_Config.bEnableLogging || !g_Config.bEnableFileLogging)
+		return;
+	std::string values;
+	values.reserve(count * 14);
+	for (int i = 0; i < count; ++i) {
+		char item[32];
+		snprintf(item, sizeof(item), i ? ",%.6g" : "%.6g", m[i]);
+		values += item;
+	}
+	INFO_LOG(Log::G3D, "CAMTRACE_MATRIX time_us=%llu pc=%08x type=%s count=%d values=[%s]",
+		(unsigned long long)CoreTiming::GetGlobalTimeUs(), pc, name, count, values.c_str());
+}
+
 bool __KernelIsDispatchEnabled();
 
 void GPUCommon::Flush() {
@@ -1720,6 +1737,9 @@ void GPUCommon::Execute_WorldMtxNum(u32 op, u32 diff) {
 	}
 
 	const int count = i;
+	if (count > 0) {
+		LogCameraTraceMatrix("WORLD", gstate.worldMatrix, 12, currentList->pc);
+	}
 	gstate.worldmtxnum = (GE_CMD_WORLDMATRIXNUMBER << 24) | ((op & 0xF) + count);
 
 	// Skip over the loaded data, it's done now.
@@ -1773,6 +1793,9 @@ void GPUCommon::Execute_ViewMtxNum(u32 op, u32 diff) {
 	}
 
 	const int count = i;
+	if (count > 0) {
+		LogCameraTraceMatrix("VIEW", gstate.viewMatrix, 12, currentList->pc);
+	}
 	gstate.viewmtxnum = (GE_CMD_VIEWMATRIXNUMBER << 24) | ((op & 0xF) + count);
 
 	// Skip over the loaded data, it's done now.
@@ -1826,6 +1849,9 @@ void GPUCommon::Execute_ProjMtxNum(u32 op, u32 diff) {
 	}
 
 	const int count = i;
+	if (count > 0) {
+		LogCameraTraceMatrix("PROJECTION", gstate.projMatrix, 16, currentList->pc);
+	}
 	gstate.projmtxnum = (GE_CMD_PROJMATRIXNUMBER << 24) | ((op & 0xF) + count);
 
 	// Skip over the loaded data, it's done now.
