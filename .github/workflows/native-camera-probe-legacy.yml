@@ -30,7 +30,7 @@ jobs:
         with:
           repository: hrydgard/ppsspp
           ref: 30ac244e064748164c2ea4a135a597761aa1ab63
-          fetch-depth: 0
+          fetch-depth: 1
           submodules: recursive
           path: ppsspp
 
