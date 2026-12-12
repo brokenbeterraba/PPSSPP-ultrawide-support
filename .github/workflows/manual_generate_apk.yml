@@ -66,6 +66,7 @@ jobs:
           VERSION="${TAG#v}"
           VERSION="${VERSION%%-*}"
           IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          PATCH="${PATCH:-0}"
 
           if ! [[ "$MAJOR" =~ ^[0-9]+$ &&
                   "$MINOR" =~ ^[0-9]+$ &&
