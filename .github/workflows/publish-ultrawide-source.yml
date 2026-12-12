@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hrydgard/ppsspp
-          ref: 9df234450ea58f1505a5b73f4efa79b4202ebd04
+          ref: 30ac244e064748164c2ea4a135a597761aa1ab63
           fetch-depth: 0
           path: ppsspp
 
@@ -45,6 +45,7 @@ jobs:
             UI/Settings/GraphicsPage.cpp UI/DeveloperSettingsPages.cpp \
             Common/VR/PPSSPPVR.h Common/VR/PPSSPPVR.cpp \
             GPU/Vulkan/GPU_Vulkan.cpp GPU/Common/ShaderUniforms.cpp \
+            GPU/Common/PresentationCommon.cpp \
             GPU/GLES/ShaderManagerGLES.cpp GPU/GLES/ShaderManagerGLES.h UI/GamepadEmu.cpp
           git diff --cached --check
           git commit -m "Implement Screen Aspect Ratio and Camera Tools on PPSSPP"
