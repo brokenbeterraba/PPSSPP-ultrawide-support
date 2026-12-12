@@ -1,6 +1,7 @@
 name: Native Camera Probe - Android Legacy
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - experiment/native-camera-probe
