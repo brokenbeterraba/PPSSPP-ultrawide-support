@@ -139,7 +139,7 @@ replace("GPU/Common/PresentationCommon.cpp",
     '\t\torigRatio *= aspectRatioAdjust;\n'
     '\t}')
 
-# GLES caches projection uniforms per linked shader. Invalidate when output size, orientation,
+# Shared and GLES shader paths cache projection uniforms. Invalidate when output size, orientation,
 # or aspect settings change, even if the emulated game's projection matrix did not change.
 replace("GPU/Common/ShaderUniforms.cpp",
     'void BaseUpdateUniforms(UB_VS_FS_Base *ub, uint64_t dirtyUniforms, bool useBufferedRendering, bool pixelMapped) {\n'
