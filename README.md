@@ -1,6 +1,6 @@
 # PPSSPP — Screen Aspect Ratio Support
 
-**Upstream base: PPSSPP v2.0** (`30ac244e064748164c2ea4a135a597761aa1ab63`). The fork keeps its display-aspect and camera changes on top of this official release.
+**Upstream base: PPSSPP v2.0-186** (`3df406eb02f10f593c234a93031108dc2fd05dc6`). The fork keeps its display-aspect and camera changes on top of this official release.
 
 A focused PPSSPP implementation for different display shapes: Android phones and tablets, 4:3 handhelds, ultrawide screens, and Windows handheld PCs.
 
@@ -94,7 +94,7 @@ The patch itself is maintained in [`ultrawide_camera_port.py`](ultrawide_camera_
 
 The automated workflow currently uses this upstream base revision:
 
-`30ac244e064748164c2ea4a135a597761aa1ab63`
+`3df406eb02f10f593c234a93031108dc2fd05dc6`
 
 To reproduce the port manually:
 
@@ -225,7 +225,7 @@ O patch é mantido em [`ultrawide_camera_port.py`](ultrawide_camera_port.py). O 
 
 O workflow automatizado usa atualmente esta revisão upstream:
 
-`30ac244e064748164c2ea4a135a597761aa1ab63`
+`3df406eb02f10f593c234a93031108dc2fd05dc6`
 
 Para reproduzir manualmente:
 
