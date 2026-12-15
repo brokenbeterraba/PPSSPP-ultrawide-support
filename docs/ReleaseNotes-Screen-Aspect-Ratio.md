@@ -10,7 +10,7 @@
 - Adjusts the 3D perspective and final presentation rectangle together, revealing more of the scene instead of stretching pixels.
 - Uses PPSSPP's shared projection-matrix path for Vulkan and OpenGL/GLES.
 - Leaves orthographic 2D/HUD projections unchanged.
-- Invalidates cached GLES projection uniforms when display size, orientation, or aspect settings change.
+- Invalidates cached projection uniforms when display size, orientation, or aspect settings change, covering the shared uniform path used by Vulkan and the GLES-specific shader cache.
 
 ## Build targets
 
