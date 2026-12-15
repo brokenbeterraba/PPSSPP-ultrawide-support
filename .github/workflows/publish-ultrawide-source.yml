@@ -1,10 +1,10 @@
-name: Generate patched PPSSPP v2.0 source patch
+name: Generate PPSSPP automatic screen-aspect source patch
 
 on:
   push:
     branches: [main]
     paths:
-      - "ultrawide_camera_port.py"
+      - "screen_aspect_ratio_port.py"
       - ".github/workflows/publish-ultrawide-source.yml"
 
 permissions:
@@ -25,15 +25,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hrydgard/ppsspp
-          ref: 30ac244e064748164c2ea4a135a597761aa1ab63
+          ref: 135de238777ca3f5dc7019d9a2571bfde22e6d4d
           fetch-depth: 0
           path: ppsspp
 
-      - name: Apply the verified port
+      - name: Apply the screen-aspect port
         working-directory: ppsspp
-        run: python3 ../port/ultrawide_camera_port.py
+        run: python3 ../port/screen_aspect_ratio_port.py
 
-      - name: Generate a reproducible patch against official PPSSPP v2.0
+      - name: Generate a reproducible patch against the pinned upstream revision
         working-directory: ppsspp
         shell: bash
         run: |
@@ -41,18 +41,16 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Core/Config.h Core/Config.cpp \
-            UI/Settings/GraphicsPage.cpp UI/DeveloperSettingsPages.cpp \
-            Common/VR/PPSSPPVR.h Common/VR/PPSSPPVR.cpp \
-            GPU/Vulkan/GPU_Vulkan.cpp GPU/Common/ShaderUniforms.cpp \
+            UI/Settings/GraphicsPage.cpp GPU/GPUState.cpp \
             GPU/Common/PresentationCommon.cpp \
-            GPU/GLES/ShaderManagerGLES.cpp GPU/GLES/ShaderManagerGLES.h UI/GamepadEmu.cpp
+            GPU/GLES/ShaderManagerGLES.cpp GPU/GLES/ShaderManagerGLES.h
           git diff --cached --check
-          git commit -m "Implement Screen Aspect Ratio and Camera Tools on PPSSPP"
-          git format-patch -1 --stdout > ../port/PPSSPP-v2.0-Display-Aspect-CameraTools.patch
+          git commit -m "Implement automatic screen aspect ratio on PPSSPP"
+          git format-patch -1 --stdout > ../port/PPSSPP-Automatic-Screen-Aspect-Ratio.patch
 
       - name: Upload reproducible source patch
         uses: actions/upload-artifact@v7
         with:
-          name: PPSSPP-v2.0-Display-Aspect-CameraTools-Source
-          path: port/PPSSPP-v2.0-Display-Aspect-CameraTools.patch
+          name: PPSSPP-Automatic-Screen-Aspect-Ratio-Source
+          path: port/PPSSPP-Automatic-Screen-Aspect-Ratio.patch
           if-no-files-found: error
