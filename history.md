@@ -1,3 +1,13 @@
+Fork implementation update — December 15, 2026
+-------------------------------------------------
+
+- Removed the free-camera implementation, touch gesture handling, camera settings, and Developer Tools page from the active port.
+- Rebased the port on upstream PPSSPP commit 135de238777ca3f5dc7019d9a2571bfde22e6d4d, which includes the official 3D projection controls.
+- Kept the official Field of view scale and Aspect Ratio controls; Custom mode reuses the existing Aspect Ratio setting.
+- Moved automatic screen-aspect controls into the existing Graphics → 3D projection hacks section.
+- Reworked the feature to use PPSSPP's shared GetRenderProjMatrix() path instead of routing flat-screen rendering through the VR renderer.
+- CI now builds Android ARM64, Android legacy, and Windows x64 from the updated base. Runtime validation remains outstanding.
+
 Readme history
 ==============
 
