@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hrydgard/ppsspp
-          ref: 30ac244e064748164c2ea4a135a597761aa1ab63
+          ref: 3df406eb02f10f593c234a93031108dc2fd05dc6
           fetch-depth: 0
           submodules: recursive
           path: ppsspp
@@ -92,7 +92,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hrydgard/ppsspp
-          ref: 30ac244e064748164c2ea4a135a597761aa1ab63
+          ref: 3df406eb02f10f593c234a93031108dc2fd05dc6
           fetch-depth: 0
           submodules: recursive
           path: ppsspp
@@ -156,7 +156,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hrydgard/ppsspp
-          ref: 30ac244e064748164c2ea4a135a597761aa1ab63
+          ref: 3df406eb02f10f593c234a93031108dc2fd05dc6
           fetch-depth: 0
           submodules: recursive
           path: ppsspp
@@ -247,9 +247,9 @@ jobs:
       - name: Publish GitHub preview release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0-display-aspect-camera-tools
+          tag_name: v2.0-186-display-aspect-camera-tools
           target_commitish: ${{ github.sha }}
-          name: PPSSPP v2.0 - Dynamic Display Aspect Ratio + Camera Tools
+          name: PPSSPP v2.0-186 - Dynamic Display Aspect Ratio + Camera Tools
           body_path: release-notes/docs/ReleaseNotes-Display-Aspect-Camera-Tools.md
           prerelease: true
           draft: false
