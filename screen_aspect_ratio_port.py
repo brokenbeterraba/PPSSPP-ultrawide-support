@@ -87,8 +87,8 @@ replace("GPU/GPUState.cpp",
     '\tfloat yScale = fovScale;\n'
     '\tif (automaticAspect && g_display.pixel_xres > 0 && g_display.pixel_yres > 0) {\n'
     '\t\tconst float displayAspect = (float)g_display.pixel_xres / (float)g_display.pixel_yres;\n'
-    '\t\tconst bool portrait = g_display.GetDeviceOrientation() == DeviceOrientation::Portrait;\n'
-    '\t\tconst float nativeAspect = portrait ? (272.0f / 480.0f) : (480.0f / 272.0f);\n'
+    '\t\tconst DisplayLayoutConfig &layout = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());\n'
+    '\t\tconst float nativeAspect = layout.InternalRotationIsPortrait() ? (272.0f / 480.0f) : (480.0f / 272.0f);\n'
     '\t\tconst float aspectScale = displayAspect / nativeAspect;\n'
     '\t\tif (aspectScale > 1.0001f) {\n'
     '\t\t\txScale = fovScale / aspectScale;  // Reveal more of the scene horizontally.\n'
@@ -141,6 +141,31 @@ replace("GPU/Common/PresentationCommon.cpp",
 
 # GLES caches projection uniforms per linked shader. Invalidate when output size, orientation,
 # or aspect settings change, even if the emulated game's projection matrix did not change.
+replace("GPU/Common/ShaderUniforms.cpp",
+    'void BaseUpdateUniforms(UB_VS_FS_Base *ub, uint64_t dirtyUniforms, bool useBufferedRendering, bool pixelMapped) {\n'
+    '\tif (dirtyUniforms & DIRTY_TEXENV) {',
+    'void BaseUpdateUniforms(UB_VS_FS_Base *ub, uint64_t dirtyUniforms, bool useBufferedRendering, bool pixelMapped) {\n'
+    '\tstatic bool lastScreenAspectEnabled = false;\n'
+    '\tstatic int lastScreenAspectMode = -1;\n'
+    '\tstatic float lastProjectionAspect = -1.0f;\n'
+    '\tstatic float lastDisplayAspect = -1.0f;\n'
+    '\tstatic int lastDeviceOrientation = -1;\n'
+    '\tconst float displayAspect = g_display.pixel_xres > 0 && g_display.pixel_yres > 0 ? (float)g_display.pixel_xres / (float)g_display.pixel_yres : 0.0f;\n'
+    '\tconst int deviceOrientation = (int)g_display.GetDeviceOrientation();\n'
+    '\tif (lastScreenAspectEnabled != g_Config.bScreenAspectEnabled ||\n'
+    '\t\tlastScreenAspectMode != g_Config.iScreenAspectMode ||\n'
+    '\t\tfabsf(lastProjectionAspect - g_Config.fProjectionAspectRatio) > 0.0001f ||\n'
+    '\t\tfabsf(lastDisplayAspect - displayAspect) > 0.0001f ||\n'
+    '\t\tlastDeviceOrientation != deviceOrientation) {\n'
+    '\t\tdirtyUniforms |= DIRTY_PROJMATRIX;\n'
+    '\t\tlastScreenAspectEnabled = g_Config.bScreenAspectEnabled;\n'
+    '\t\tlastScreenAspectMode = g_Config.iScreenAspectMode;\n'
+    '\t\tlastProjectionAspect = g_Config.fProjectionAspectRatio;\n'
+    '\t\tlastDisplayAspect = displayAspect;\n'
+    '\t\tlastDeviceOrientation = deviceOrientation;\n'
+    '\t}\n'
+    '\tif (dirtyUniforms & DIRTY_TEXENV) {');
+
 replace("GPU/GLES/ShaderManagerGLES.h",
     '\tuint64_t dirtyUniforms = 0;',
     '\tuint64_t dirtyUniforms = 0;\n'
@@ -176,7 +201,7 @@ replace("GPU/GLES/ShaderManagerGLES.cpp",
 
 for path in [
     "Core/Config.h", "Core/Config.cpp", "UI/Settings/GraphicsPage.cpp",
-    "GPU/GPUState.cpp", "GPU/Common/PresentationCommon.cpp",
+    "GPU/GPUState.cpp", "GPU/Common/PresentationCommon.cpp", "GPU/Common/ShaderUniforms.cpp",
     "GPU/GLES/ShaderManagerGLES.cpp", "GPU/GLES/ShaderManagerGLES.h",
 ]:
     if not Path(path).is_file():
