@@ -1,42 +1,66 @@
-# Display aspect ratio and free-camera input
+# Automatic screen aspect ratio — implementation proposal
 
-## Status
+## Goal
 
-The port is based on the official PPSSPP v2.0 release (`30ac244e064748164c2ea4a135a597761aa1ab63`). Android and Windows builds are automated; runtime validation on physical devices is still required.
+Use the available display area on phones, tablets, square screens, foldables, and desktop windows without stretching or distorting the rendered image. The feature should reveal more of the 3D scene on the axis where the output has additional space.
 
-## Display behavior
+## User-facing behavior
 
-- **Graphics → Screen aspect ratio:** disabled, Automatic, or Custom.
-- **Automatic:** follows the current output frame and orientation (phone, tablet, foldable phone, or PC monitor). Rotation and window-size changes must invalidate the projection so the next frame uses the new aspect ratio.
-- **Custom:** uses the selected final display ratio.
-- The output rectangle and 3D perspective are adjusted together. Automatic mode fills the available display area, including the former 16:9 side bars.
-- The perspective reveals more of the 3D scene instead of stretching the rendered image.
+The controls live in the existing **Graphics → 3D projection hacks** section:
 
-## Camera and touch layout
+- Keep the official **Field of view scale** control unchanged.
+- Keep the official **Aspect Ratio** control and reuse it for Custom mode.
+- Add **Automatic screen aspect ratio** as the master switch.
+- Add **Screen aspect mode** with Automatic and Custom choices.
+- Automatic mode follows current output dimensions and orientation.
+- Custom mode uses the existing Aspect Ratio control; no duplicate custom slider is introduced.
 
-- Free-camera look is a drag gesture on an unused area of the screen. The gesture view is inserted after PPSSPP's native touch controls, so it only captures pointers they have not claimed.
-- Player movement reuses PPSSPP's native left analog. The extra right analog is hidden while free camera is enabled; no second virtual stick is drawn over the original controls.
-- The default left analog position moves closer to the center (24% of screen width). Existing user-customized positions are preserved. The stick remains editable through PPSSPP's touch-control layout editor.
-- Camera sensitivity remains configurable in **Developer Tools → Camera Tools**.
+The settings are per-game, consistent with PPSSPP's existing projection controls.
 
-## Rendering integration
+## Projection behavior
 
-- **Vulkan:** reuses PPSSPP's existing VR view/projection matrix and uniform path. No new VR camera, headset runtime, or OpenXR session is created.
-- **OpenGL/GLES:** applies the same perspective adjustment at the existing projection-uniform upload point in `GPU/GLES/ShaderManagerGLES.cpp`. The cache tracks both the output aspect and the physical device orientation, so portrait/landscape transitions and foldable-window changes refresh the projection even when the ratio itself is unchanged.
-- **All display backends:** `GPU/Common/PresentationCommon.cpp` adjusts the final output rectangle so the rendered area and perspective use the same aspect ratio.
+The implementation extends the shared GetRenderProjMatrix() function in GPU/GPUState.cpp.
 
-## Main files
+- Only perspective projections are modified. Orthographic projections are returned unchanged, protecting the common 2D/HUD path.
+- The official FOV percentage remains the base scale.
+- When the active output is wider than the native orientation, the horizontal projection scale is reduced to reveal more horizontally.
+- When the active output is narrower/taller, the vertical projection scale is reduced to reveal more vertically.
+- The Custom mode uses the existing fProjectionAspectRatio setting.
 
-- `Core/Config.h`, `Core/Config.cpp` — persisted aspect and camera settings.
-- `UI/Settings/GraphicsPage.cpp`, `UI/DeveloperSettingsPages.cpp` — settings pages.
-- `Common/VR/PPSSPPVR.h/.cpp` — common aspect helper and reused VR camera matrices.
-- `GPU/Vulkan/GPU_Vulkan.cpp`, `GPU/GLES/ShaderManagerGLES.cpp/.h`, `GPU/Common/PresentationCommon.cpp` — renderer and final output rectangle.
-- `UI/GamepadEmu.cpp` — empty-area look gesture and native analog layout.
+This is a shared projection-matrix path used by the rendering backends. The feature does not enable VR mode, change camera controls, or introduce an OpenXR dependency.
 
-## Attribution
+## Presentation behavior
 
-The initial implementation was developed with assistance from Claude and ChatGPT, then reworked to remove duplicate analog controls, reuse PPSSPP's own touch and VR-matrix systems, and follow the project's existing source organization. Implementation notes and subsequent changes are maintained here and in the commit history on `main`.
+GPU/Common/PresentationCommon.cpp adjusts the final presentation rectangle to the active frame ratio in Automatic mode. Projection and presentation must use matching ratios; changing only the projection would leave unused output space.
 
-## Validation still required
+## Dynamic display changes
 
-A successful Android build proves compilation, not runtime behavior. Test Automatic and Custom in Vulkan and OpenGL/GLES, portrait and landscape, the touch-control editor, and at least one game on a mid-range and a low-end Android device. No physical-device test is claimed yet.
+The OpenGL/GLES shader manager tracks:
+- automatic aspect enable state;
+- selected mode;
+- custom projection aspect;
+- output width-to-height ratio;
+- device orientation.
+
+When any value changes, the cached projection uniform is marked dirty so orientation and window-size changes take effect without requiring the emulated game to change its projection matrix.
+
+The same shared projection helper is used by Vulkan, so a separate VR shader path is not needed.
+
+## Scope
+
+This proposal intentionally contains only screen-aspect behavior. Free camera, camera input gestures, and unrelated developer tools are excluded to keep the upstream change small and reviewable.
+
+## Validation checklist
+
+- [ ] Build Android ARM64.
+- [ ] Build Android legacy target.
+- [ ] Build Windows x64.
+- [ ] Runtime test Vulkan.
+- [ ] Runtime test OpenGL/GLES.
+- [ ] Test landscape and portrait orientation.
+- [ ] Test a square or near-square display.
+- [ ] Test dynamic rotation and window resizing.
+- [ ] Confirm HUD/2D elements retain their original scale.
+- [ ] Test representative games with perspective and fixed/pre-rendered cameras.
+
+A successful CI build is not a substitute for the runtime checks above.
