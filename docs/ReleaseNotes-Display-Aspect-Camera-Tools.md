@@ -15,7 +15,7 @@
 
 ## Build targets
 
-This repository's CI workflow builds from official PPSSPP v2.0:
+This repository's CI workflow builds from official PPSSPP v2.0-186-186:
 - Android NormalOptimized APK (ARM64).
 - Android LegacyOptimized APK (legacy ARM build).
 - Windows x64 Release package.
@@ -24,7 +24,7 @@ The exact binaries and SHA-256 checksums are published as GitHub Actions artifac
 
 ## Base and validation
 
-The port is applied to upstream PPSSPP commit `30ac244e064748164c2ea4a135a597761aa1ab63`.
+The port is applied to upstream PPSSPP commit `3df406eb02f10f593c234a93031108dc2fd05dc6`.
 
 A successful compile/package validates build integrity, not gameplay behavior on physical devices. Vulkan and OpenGL/GLES, portrait/landscape, custom touch layouts, and representative games still require runtime testing.
 
